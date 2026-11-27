@@ -43,7 +43,7 @@
     min-height: 100vh;
     overflow-x: hidden;
     transition: background 0.4s ease, color 0.4s ease;
-    padding: 18px 16px 36px;
+    padding: 14px 16px 36px;
     position: relative;
   }
 
@@ -77,7 +77,7 @@
     margin: 0 auto;
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: 15px;
   }
 
   /* Top Bar */
@@ -85,7 +85,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 6px 2px;
+    padding: 4px 2px;
   }
 
   .brand {
@@ -232,6 +232,7 @@
     display: flex;
     align-items: center;
     gap: 10px;
+    min-width: 0;
   }
 
   .pulse-dot {
@@ -265,6 +266,9 @@
   .status-text {
     font-size: 12px;
     font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .flip-hint {
@@ -276,6 +280,7 @@
     font-weight: 600;
     cursor: pointer;
     border: none;
+    flex-shrink: 0;
   }
 
   /* 3D Interactive Card Stage */
@@ -401,12 +406,14 @@
     width: 28px;
     height: 28px;
     opacity: 0.9;
+    flex-shrink: 0;
   }
 
   .card-middle {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 12px;
     position: relative;
     z-index: 2;
   }
@@ -421,6 +428,7 @@
     position: relative;
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
     overflow: hidden;
+    flex-shrink: 0;
   }
   .emv-chip::before, .emv-chip::after {
     content: "";
@@ -446,6 +454,10 @@
     background: rgba(0, 0, 0, 0.28);
     border: 1px solid rgba(255, 255, 255, 0.2);
     letter-spacing: 0.6px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 190px;
   }
 
   .card-bottom {
@@ -552,9 +564,8 @@
   .balance-subnote {
     font-size: 12px;
     color: var(--text-muted);
-    display: flex;
-    align-items: center;
-    gap: 6px;
+    line-height: 1.4;
+    word-break: break-word;
   }
 
   /* Quick Preview / Test Card Bar */
@@ -865,7 +876,7 @@
     const ctx = getAudioCtx();
     if (!ctx) return;
     const now = ctx.currentTime;
-    const notes = [587.33, 880, 1174.66]; // D5 -> A5 -> D6 chime
+    const notes = [587.33, 880, 1174.66];
     notes.forEach((freq, idx) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
@@ -1118,7 +1129,7 @@
         cardNumber: '6032 9841 2049 8812',
         balance: 148500,
         balanceEncrypted: false,
-        techList: 'IsoDep, NfcA',
+        techList: 'IsoDep • NfcA',
         statusNote: 'Simulasi Mandiri e-Money'
       },
       flazz: {
@@ -1129,7 +1140,7 @@
         cardNumber: '0148 9201 4410 3390',
         balance: -1,
         balanceEncrypted: true,
-        techList: 'IsoDep, NfcA',
+        techList: 'IsoDep • NfcA',
         statusNote: 'Simulasi BCA Flazz Gen 2'
       },
       tapcash: {
@@ -1140,7 +1151,7 @@
         cardNumber: '7546 1029 8841 0092',
         balance: 82000,
         balanceEncrypted: false,
-        techList: 'IsoDep, NfcA',
+        techList: 'IsoDep • NfcA',
         statusNote: 'Simulasi BNI TapCash'
       },
       brizzi: {
@@ -1151,7 +1162,7 @@
         cardNumber: '6032 9801 7742 5104',
         balance: 65000,
         balanceEncrypted: false,
-        techList: 'IsoDep, NfcA',
+        techList: 'IsoDep • NfcA',
         statusNote: 'Simulasi BRI Brizzi'
       },
       jakcard: {
@@ -1162,7 +1173,7 @@
         cardNumber: '5198 4402 1903 7721',
         balance: 45500,
         balanceEncrypted: false,
-        techList: 'IsoDep, MifareClassic',
+        techList: 'IsoDep • MifareClassic',
         statusNote: 'Simulasi JakCard Bank DKI'
       },
       kmt: {
