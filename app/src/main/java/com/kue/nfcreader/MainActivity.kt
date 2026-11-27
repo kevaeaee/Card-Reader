@@ -6,7 +6,7 @@ import android.content.Intent
 import android.nfc.NfcAdapter
 import android.nfc.Tag
 import android.nfc.tech.IsoDep
-import android.nfc.tech.NfcA
+import android.nfc.tech.MifareClassic
 import android.nfc.tech.NfcF
 import android.os.Build
 import android.os.Bundle
@@ -17,14 +17,15 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.appcompat.app.AppCompatActivity
 import org.json.JSONObject
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
     private var nfcAdapter: NfcAdapter? = null
     private var pendingIntent: PendingIntent? = null
+
+    @Volatile
+    private var balanceReaderEnabled: Boolean = true
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -43,27 +44,40 @@ class MainActivity : AppCompatActivity() {
         webView.loadUrl("file:///android_asset/index.html")
 
         nfcAdapter = NfcAdapter.getDefaultAdapter(this)
-        val intent = Intent(this, javaClass).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val nfcIntent = Intent(this, javaClass).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            PendingIntent.FLAG_MUTABLE
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
         } else {
-            0
+            PendingIntent.FLAG_UPDATE_CURRENT
         }
-        pendingIntent = PendingIntent.getActivity(this, 0, intent, flags)
+        pendingIntent = PendingIntent.getActivity(this, 0, nfcIntent, flags)
 
-        // Tangani jika aplikasi dibuka langsung karena tap kartu
         intent?.let { handleNfcIntent(it) }
     }
 
     override fun onResume() {
         super.onResume()
-        // Mengunci NFC agar tidak mental ke aplikasi lain saat aplikasi ini terbuka
-        nfcAdapter?.enableForegroundDispatch(this, pendingIntent, null, null)
+        updateForegroundDispatch()
     }
 
     override fun onPause() {
         super.onPause()
-        nfcAdapter?.disableForegroundDispatch(this)
+        try {
+            nfcAdapter?.disableForegroundDispatch(this)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun updateForegroundDispatch() {
+        val adapter = nfcAdapter ?: return
+        try {
+            if (balanceReaderEnabled && adapter.isEnabled) {
+                adapter.enableForegroundDispatch(this, pendingIntent, null, null)
+            } else {
+                adapter.disableForegroundDispatch(this)
+            }
+        } catch (_: Exception) {
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -78,6 +92,16 @@ class MainActivity : AppCompatActivity() {
             NfcAdapter.ACTION_TAG_DISCOVERED == action ||
             NfcAdapter.ACTION_NDEF_DISCOVERED == action
         ) {
+            if (!balanceReaderEnabled) {
+                runOnUiThread {
+                    webView.evaluateJavascript(
+                        "window.onReaderPausedTap && window.onReaderPausedTap();",
+                        null
+                    )
+                }
+                return
+            }
+
             val tag: Tag? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 intent.getParcelableExtra(NfcAdapter.EXTRA_TAG, Tag::class.java)
             } else {
@@ -90,118 +114,225 @@ class MainActivity : AppCompatActivity() {
 
     private fun processCardTag(tag: Tag) {
         val uidHex = tag.id.joinToString(":") { "%02X".format(it) }
+        val uidCompact = tag.id.joinToString("") { "%02X".format(it) }
         val techList = tag.techList.map { it.substringAfterLast('.') }
 
-        var issuerKey = "emoney"
-        var cardName = "Kartu Uang Elektronik (IsoDep)"
-        var cardNumber = "6032 •••• •••• " + uidHex.takeLast(5).replace(":", "")
+        var issuerKey = "jakcard"
+        var cardName = "Kartu Uang Elektronik"
+        var bankName = "Smartcard ISO-14443"
+        var cardNumber = formatUidAsCardNumber(uidCompact)
         var balance: Long = -1L
-        var statusNote = "Chip terdeteksi"
+        var balanceEncrypted = false
+        var statusNote = "Chip NFC terdeteksi"
 
         val isoDep = IsoDep.get(tag)
         val nfcF = NfcF.get(tag)
+        val mifareClassic = MifareClassic.get(tag)
 
         if (isoDep != null) {
             try {
                 isoDep.connect()
                 isoDep.timeout = 3000
 
-                // 1. Cek Mandiri e-Money (AID: 00 00 00 00 00 00 01)
-                val selectEmoney = hexToBytes("00A40400080000000000000001")
-                val resEmoney = isoDep.transceive(selectEmoney)
-                if (isSuccess(resEmoney)) {
+                val histHex = isoDep.historicalBytes?.let { bytesToHex(it) } ?: ""
+
+                // 1. Cek Mandiri e-Money (AID: 0000000000000001)
+                val resEmoney = isoDep.transceive(hexToBytes("00A40400080000000000000001"))
+                if (isIsoSuccess(resEmoney)) {
                     issuerKey = "emoney"
                     cardName = "Mandiri e-Money"
-                    // Perintah baca saldo e-Money
-                    val balCmd = hexToBytes("00B300003F")
-                    val balRes = isoDep.transceive(balCmd)
-                    if (isSuccess(balRes) && balRes.size >= 4) {
-                        balance = parseLittleEndianBalance(balRes, 0, 4)
+                    bankName = "Bank Mandiri"
+                    statusNote = "Mandiri e-Money Terverifikasi"
+
+                    val balRes = isoDep.transceive(hexToBytes("00B300003F"))
+                    if (isIsoSuccess(balRes) && balRes.size >= 4) {
+                        balance = parseLittleEndian(balRes, 0, 4)
                     }
-                    // Baca nomor kartu 16 digit (8 byte BCD)
-                    val infoCmd = hexToBytes("00B2010C3F")
-                    val infoRes = isoDep.transceive(infoCmd)
-                    if (isSuccess(infoRes) && infoRes.size >= 8) {
+
+                    val infoRes = isoDep.transceive(hexToBytes("00B2010C3F"))
+                    if (isIsoSuccess(infoRes) && infoRes.size >= 8) {
                         val rawNum = bytesToHex(infoRes.copyOfRange(0, 8))
                         if (rawNum.all { it.isDigit() }) {
                             cardNumber = rawNum.chunked(4).joinToString(" ")
                         }
                     }
-                    statusNote = "Mandiri e-Money Terverifikasi"
                 } else {
-                    // 2. Cek BNI TapCash (AID: A0 00 00 06 14 04 47 41 59 44)
-                    val selectTapCash = hexToBytes("00A404000AA0000006140447415944")
-                    val resTapCash = isoDep.transceive(selectTapCash)
-                    if (isSuccess(resTapCash)) {
+                    // 2. Cek BNI TapCash (AID: A0000006140447415944)
+                    val resTapCash = isoDep.transceive(hexToBytes("00A404000AA0000006140447415944"))
+                    if (isIsoSuccess(resTapCash)) {
                         issuerKey = "tapcash"
                         cardName = "BNI TapCash"
-                        val balCmd = hexToBytes("9032030000")
-                        val balRes = isoDep.transceive(balCmd)
-                        if (isSuccess(balRes) && balRes.size >= 4) {
-                            balance = parseBigEndianBalance(balRes, 0, 4)
-                        }
+                        bankName = "Bank Negara Indonesia"
                         statusNote = "BNI TapCash Terverifikasi"
+
+                        val balRes = isoDep.transceive(hexToBytes("9032030000"))
+                        if (isIsoSuccess(balRes) && balRes.size >= 4) {
+                            balance = parseBigEndian(balRes, 0, 4)
+                            if (balRes.size >= 16) {
+                                val rawNum = bytesToHex(balRes.copyOfRange(8, 16))
+                                if (rawNum.all { it.isDigit() }) {
+                                    cardNumber = rawNum.chunked(4).joinToString(" ")
+                                }
+                            }
+                        }
                     } else {
-                        // 3. Cek BRI Brizzi (AID: A0 00 00 06 06 12 34 56 78 90)
-                        val selectBrizzi = hexToBytes("00A404000AA0000006061234567890")
-                        val resBrizzi = isoDep.transceive(selectBrizzi)
-                        if (isSuccess(resBrizzi)) {
+                        // 3. Cek BRI Brizzi (DESFire App 010000 atau ISO AID)
+                        val resBrizziDesfire = isoDep.transceive(hexToBytes("905A00000301000000"))
+                        val resBrizziIso = if (!isDesfireSuccess(resBrizziDesfire)) {
+                            isoDep.transceive(hexToBytes("00A404000AA0000006061234567890"))
+                        } else {
+                            byteArrayOf()
+                        }
+
+                        if (isDesfireSuccess(resBrizziDesfire) || isIsoSuccess(resBrizziIso)) {
                             issuerKey = "brizzi"
                             cardName = "BRI Brizzi"
-                            statusNote = "BRI Brizzi Terdeteksi (SAM diperlukan untuk dekripsi)"
+                            bankName = "Bank Rakyat Indonesia"
+                            statusNote = "BRI Brizzi Terverifikasi"
+
+                            if (isDesfireSuccess(resBrizziDesfire)) {
+                                val infoRes = isoDep.transceive(hexToBytes("90BD0000070000000017000000"))
+                                if (isDesfireSuccess(infoRes) && infoRes.size >= 11) {
+                                    val rawNum = bytesToHex(infoRes.copyOfRange(3, 11))
+                                    if (rawNum.all { it.isDigit() }) {
+                                        cardNumber = rawNum.chunked(4).joinToString(" ")
+                                    }
+                                }
+                                val valRes = isoDep.transceive(hexToBytes("906C0000010100"))
+                                if (isDesfireSuccess(valRes) && valRes.size >= 4) {
+                                    balance = parseLittleEndian(valRes, 0, 4)
+                                }
+                            }
                         } else {
-                            // 4. Cek BCA Flazz / JakCard
-                            val selectFlazz = hexToBytes("00A404000BA0000000180F0000018001")
-                            val resFlazz = isoDep.transceive(selectFlazz)
-                            if (isSuccess(resFlazz)) {
+                            // 4. Cek BCA Flazz (AID Flazz Gen 2 / Historical Bytes)
+                            val resFlazz1 = isoDep.transceive(hexToBytes("00A404000BA0000000180F0000018001"))
+                            val resFlazz2 = if (!isIsoSuccess(resFlazz1)) {
+                                isoDep.transceive(hexToBytes("00A4040007A0000006140401"))
+                            } else {
+                                byteArrayOf()
+                            }
+
+                            if (isIsoSuccess(resFlazz1) || isIsoSuccess(resFlazz2) || histHex.contains("424341")) {
                                 issuerKey = "flazz"
                                 cardName = "BCA Flazz"
-                                statusNote = "BCA Flazz Gen 2 Terdeteksi"
+                                bankName = "Bank Central Asia"
+                                balanceEncrypted = true
+                                statusNote = "BCA Flazz Gen 2 (Saldo terenkripsi SAM BCA)"
                             } else {
-                                issuerKey = "jakcard"
-                                cardName = "Kartu ISO-DEP / JakCard"
-                                statusNote = "Chip Smartcard ISO-14443-4 terbaca"
+                                // 5. Cek JakCard Bank DKI (DESFire App 100000 / ISO AID)
+                                val resJakDesfire = isoDep.transceive(hexToBytes("905A00000310000000"))
+                                val resJakIso = if (!isDesfireSuccess(resJakDesfire)) {
+                                    isoDep.transceive(hexToBytes("00A4040007A0000006140402"))
+                                } else {
+                                    byteArrayOf()
+                                }
+
+                                if (isDesfireSuccess(resJakDesfire) || isIsoSuccess(resJakIso)) {
+                                    issuerKey = "jakcard"
+                                    cardName = "JakCard Bank DKI"
+                                    bankName = "Bank DKI Jakarta"
+                                    statusNote = "JakCard Terverifikasi"
+
+                                    if (isDesfireSuccess(resJakDesfire)) {
+                                        val valRes = isoDep.transceive(hexToBytes("906C0000010100"))
+                                        if (isDesfireSuccess(valRes) && valRes.size >= 4) {
+                                            balance = parseLittleEndian(valRes, 0, 4)
+                                        }
+                                    }
+                                } else {
+                                    issuerKey = "jakcard"
+                                    cardName = "JakCard / Smartcard"
+                                    bankName = "ISO-14443-4 Chip"
+                                    statusNote = "Chip Smartcard terdeteksi"
+                                }
                             }
                         }
                     }
                 }
                 isoDep.close()
             } catch (e: Exception) {
-                statusNote = "Kartu bergeser terlalu cepat: ${e.message}"
+                statusNote = "Koneksi chip terputus — tahan kartu 1 detik"
             }
         } else if (nfcF != null) {
-            // KMT KAI Commuter menggunakan FeliCa (NfcF)
+            // 6. KMT KAI Commuter (Sony FeliCa)
             issuerKey = "kmt"
-            cardName = "KMT KAI Commuter (FeliCa)"
-            statusNote = "Kartu Multi Trip FeliCa terdeteksi"
+            cardName = "KMT KAI Commuter"
+            bankName = "PT Kereta Commuter Indonesia"
+            cardNumber = formatUidAsCardNumber(uidCompact)
+            statusNote = "Kartu Multi Trip (FeliCa) terdeteksi"
+
+            try {
+                nfcF.connect()
+                nfcF.timeout = 2500
+                val idm = tag.id
+                if (idm.size == 8) {
+                    val readCmd = ByteArray(16)
+                    readCmd[0] = 16
+                    readCmd[1] = 0x06
+                    System.arraycopy(idm, 0, readCmd, 2, 8)
+                    readCmd[10] = 0x01
+                    readCmd[11] = 0x0F
+                    readCmd[12] = 0x09
+                    readCmd[13] = 0x01
+                    readCmd[14] = 0x80.toByte()
+                    readCmd[15] = 0x00
+
+                    val felicaRes = nfcF.transceive(readCmd)
+                    if (felicaRes.size >= 17 && felicaRes[10] == 0x00.toByte() && felicaRes[11] == 0x00.toByte()) {
+                        balance = parseLittleEndian(felicaRes, 13, 4)
+                        statusNote = "KMT KAI Commuter Terverifikasi"
+                    }
+                }
+                nfcF.close()
+            } catch (_: Exception) {
+            }
+        } else if (mifareClassic != null) {
+            issuerKey = "jakcard"
+            cardName = "JakCard / MIFARE"
+            bankName = "MIFARE Classic 1K/4K"
+            statusNote = "Kartu MIFARE terdeteksi"
         }
 
         val payload = JSONObject().apply {
             put("uid", uidHex)
             put("issuerKey", issuerKey)
             put("cardName", cardName)
+            put("bankName", bankName)
             put("cardNumber", cardNumber)
             put("balance", balance)
+            put("balanceEncrypted", balanceEncrypted)
             put("techList", techList.joinToString(", "))
             put("statusNote", statusNote)
         }
 
         runOnUiThread {
             webView.evaluateJavascript(
-                "window.onNativeCardScanned && window.onNativeCardScanned(${payload});",
+                "window.onNativeCardScanned && window.onNativeCardScanned($payload);",
                 null
             )
         }
     }
 
-    private fun isSuccess(response: ByteArray): Boolean {
+    private fun formatUidAsCardNumber(uidHex: String): String {
+        val padded = uidHex.padEnd(16, '0').take(16)
+        return padded.chunked(4).joinToString(" ")
+    }
+
+    private fun isIsoSuccess(response: ByteArray): Boolean {
         if (response.size < 2) return false
         val sw1 = response[response.size - 2].toInt() and 0xFF
         val sw2 = response[response.size - 1].toInt() and 0xFF
         return sw1 == 0x90 && sw2 == 0x00
     }
 
-    private fun parseLittleEndianBalance(data: ByteArray, offset: Int, len: Int): Long {
+    private fun isDesfireSuccess(response: ByteArray): Boolean {
+        if (response.size < 2) return false
+        val sw1 = response[response.size - 2].toInt() and 0xFF
+        val sw2 = response[response.size - 1].toInt() and 0xFF
+        return sw1 == 0x91 && sw2 == 0x00
+    }
+
+    private fun parseLittleEndian(data: ByteArray, offset: Int, len: Int): Long {
         var result = 0L
         for (i in 0 until len) {
             result = result or ((data[offset + i].toLong() and 0xFF) shl (8 * i))
@@ -209,7 +340,7 @@ class MainActivity : AppCompatActivity() {
         return result
     }
 
-    private fun parseBigEndianBalance(data: ByteArray, offset: Int, len: Int): Long {
+    private fun parseBigEndian(data: ByteArray, offset: Int, len: Int): Long {
         var result = 0L
         for (i in 0 until len) {
             result = (result shl 8) or (data[offset + i].toLong() and 0xFF)
@@ -238,5 +369,16 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun isNfcEnabled(): Boolean = nfcAdapter?.isEnabled == true
+
+        @JavascriptInterface
+        fun setBalanceReaderEnabled(enabled: Boolean) {
+            balanceReaderEnabled = enabled
+            runOnUiThread {
+                updateForegroundDispatch()
+            }
+        }
+
+        @JavascriptInterface
+        fun isBalanceReaderEnabled(): Boolean = balanceReaderEnabled
     }
 }
