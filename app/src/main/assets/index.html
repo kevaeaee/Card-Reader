@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
 <title>KUE NFC Reader</title>
 <style>
   :root {
@@ -43,7 +43,7 @@
     min-height: 100vh;
     overflow-x: hidden;
     transition: background 0.4s ease, color 0.4s ease;
-    padding: 14px 16px 36px;
+    padding: max(22px, env(safe-area-inset-top)) 16px max(36px, env(safe-area-inset-bottom));
     position: relative;
   }
 
@@ -83,7 +83,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 4px 2px;
+    padding: 6px 2px 2px;
   }
 
   .brand {
@@ -246,12 +246,6 @@
     border: 2px solid var(--success);
     animation: radarPulse 1.8s infinite ease-out;
   }
-  .pulse-dot.paused {
-    background: var(--danger);
-  }
-  .pulse-dot.paused::after {
-    display: none;
-  }
 
   @keyframes radarPulse {
     0% { transform: scale(0.7); opacity: 0.9; }
@@ -298,10 +292,6 @@
 
   .card-3d-wrapper.dragging {
     transition: none;
-  }
-
-  .card-3d-wrapper.is-flipped {
-    transform: rotateY(180deg);
   }
 
   .card-face {
@@ -667,7 +657,7 @@
     <div class="glass-pill">
       <div class="control-info">
         <span class="control-label">Saldo Reader</span>
-        <span class="control-sub" id="readerStateText">Aktif (Siap Tap)</span>
+        <span class="control-sub" id="readerStateText">Suara Aktif</span>
       </div>
       <label class="switch">
         <input type="checkbox" id="toggleReader" checked />
@@ -754,7 +744,7 @@
   </div>
 
   <div class="preview-section">
-    <span class="section-label">Uji Tampilan 3D & SFX Kartu:</span>
+    <span class="section-label">Uji Tampilan 3D, SFX & Suara Saldo:</span>
     <div class="issuer-chips">
       <button class="chip-btn" onclick="simulateCard('emoney')">e-Money</button>
       <button class="chip-btn" onclick="simulateCard('flazz')">BCA Flazz</button>
@@ -773,7 +763,7 @@
 
 <script>
   let sfxEnabled = localStorage.getItem('kue_sfx') !== 'false';
-  let readerEnabled = localStorage.getItem('kue_reader') !== 'false';
+  let voiceReaderEnabled = localStorage.getItem('kue_voice_reader') !== 'false';
   let isLightMode = localStorage.getItem('kue_light') === 'true';
   let isFlipped = false;
   let scanHistory = JSON.parse(localStorage.getItem('kue_history') || '[]');
@@ -782,7 +772,7 @@
   const toggleSfxEl = document.getElementById('toggleSfx');
   const themeToggleEl = document.getElementById('themeToggle');
 
-  toggleReaderEl.checked = readerEnabled;
+  toggleReaderEl.checked = voiceReaderEnabled;
   toggleSfxEl.checked = sfxEnabled;
   if (isLightMode) {
     document.body.classList.add('light-mode');
@@ -791,8 +781,8 @@
   if (window.AndroidNFC && window.AndroidNFC.setLightTheme) {
     window.AndroidNFC.setLightTheme(isLightMode);
   }
-  if (window.AndroidNFC && window.AndroidNFC.setBalanceReaderEnabled) {
-    window.AndroidNFC.setBalanceReaderEnabled(readerEnabled);
+  if (window.AndroidNFC && window.AndroidNFC.setVoiceReaderEnabled) {
+    window.AndroidNFC.setVoiceReaderEnabled(voiceReaderEnabled);
   }
 
   updateReaderVisualState();
@@ -869,32 +859,40 @@
     });
   }
 
-  function playPausedBuzzSfx() {
-    if (!sfxEnabled) return;
-    const ctx = getAudioCtx();
-    if (!ctx) return;
-    const now = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(160, now);
-    osc.frequency.linearRampToValueAtTime(120, now + 0.16);
-    gain.gain.setValueAtTime(0.12, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.18);
+  function speakText(text) {
+    if (!voiceReaderEnabled || !text) return;
+    if (window.AndroidNFC && window.AndroidNFC.speakText) {
+      window.AndroidNFC.speakText(text);
+    } else if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = 'id-ID';
+      utter.rate = 1.02;
+      window.speechSynthesis.speak(utter);
+    }
+  }
+
+  function stopSpeech() {
+    if (window.AndroidNFC && window.AndroidNFC.stopSpeaking) {
+      window.AndroidNFC.stopSpeaking();
+    } else if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
   }
 
   toggleReaderEl.addEventListener('change', (e) => {
-    readerEnabled = e.target.checked;
-    localStorage.setItem('kue_reader', readerEnabled);
-    playToggleSfx(readerEnabled);
-    if (window.AndroidNFC && window.AndroidNFC.setBalanceReaderEnabled) {
-      window.AndroidNFC.setBalanceReaderEnabled(readerEnabled);
+    voiceReaderEnabled = e.target.checked;
+    localStorage.setItem('kue_voice_reader', voiceReaderEnabled);
+    playToggleSfx(voiceReaderEnabled);
+    if (window.AndroidNFC && window.AndroidNFC.setVoiceReaderEnabled) {
+      window.AndroidNFC.setVoiceReaderEnabled(voiceReaderEnabled);
     }
     updateReaderVisualState();
+    if (voiceReaderEnabled) {
+      setTimeout(() => speakText('Pembaca suara saldo aktif'), 140);
+    } else {
+      stopSpeech();
+    }
   });
 
   toggleSfxEl.addEventListener('change', (e) => {
@@ -916,19 +914,7 @@
   });
 
   function updateReaderVisualState() {
-    const stateText = document.getElementById('readerStateText');
-    const pulseDot = document.getElementById('pulseDot');
-    const statusText = document.getElementById('statusBannerText');
-
-    if (readerEnabled) {
-      stateText.textContent = 'Aktif (Siap Tap)';
-      pulseDot.classList.remove('paused');
-      statusText.textContent = 'Tempelkan kartu ke sensor NFC belakang HP';
-    } else {
-      stateText.textContent = 'Nonaktif (OFF)';
-      pulseDot.classList.add('paused');
-      statusText.textContent = 'Saldo Reader dimatikan — aktifkan saklar untuk memindai';
-    }
+    document.getElementById('readerStateText').textContent = voiceReaderEnabled ? 'Suara Aktif' : 'Suara Mati';
   }
 
   function updateSfxVisualState() {
@@ -1002,14 +988,7 @@
     requestAnimationFrame(tick);
   }
 
-  window.onReaderPausedTap = function () {
-    playPausedBuzzSfx();
-    document.getElementById('statusBannerText').textContent = 'Saldo Reader sedang OFF — nyalakan dulu';
-  };
-
   window.onNativeCardScanned = function (data) {
-    if (!readerEnabled) return;
-
     playCardSuccessSfx();
 
     const issuer = data.issuerKey || 'jakcard';
@@ -1042,18 +1021,25 @@
     const subEl = document.getElementById('balanceSubnote');
 
     let historyBalText = 'Terdeteksi';
+    let speechSentence = '';
+
     if (typeof data.balance === 'number' && data.balance >= 0) {
       animateBalance(data.balance);
       subEl.textContent = 'Saldo & nomor kartu berhasil dibaca langsung dari chip.';
       historyBalText = formatRupiah(data.balance);
+      speechSentence = `${data.cardName}. Saldo ${Number(data.balance).toLocaleString('id-ID')} rupiah.`;
     } else if (data.balanceEncrypted) {
       balEl.textContent = data.lockLabel || 'Terenkripsi SAM';
       subEl.textContent = data.statusNote || 'Saldo kartu dikunci enkripsi internal bank.';
       historyBalText = 'Terenkripsi';
+      speechSentence = `${data.cardName} terdeteksi. ${data.lockLabel || 'Saldo terenkripsi'}.`;
     } else {
       balEl.textContent = 'Chip Terbaca';
       subEl.textContent = data.statusNote || 'Identitas kartu terdeteksi.';
+      speechSentence = `${data.cardName} terdeteksi.`;
     }
+
+    setTimeout(() => speakText(speechSentence), 240);
 
     scanHistory.unshift({
       cardName: data.cardName,
@@ -1086,11 +1072,6 @@
   }
 
   function simulateCard(type) {
-    if (!readerEnabled) {
-      playPausedBuzzSfx();
-      document.getElementById('statusBannerText').textContent = 'Nyalakan saklar Saldo Reader terlebih dahulu';
-      return;
-    }
     const samples = {
       emoney: {
         uid: '04:A1:8B:2C:91:40:80',
@@ -1110,11 +1091,11 @@
         cardName: 'BCA Flazz',
         bankName: 'Bank Central Asia',
         cardNumber: '0148 9201 4410 3390',
-        balance: -1,
-        balanceEncrypted: true,
-        lockLabel: 'Terenkripsi SAM BCA',
+        balance: 92500,
+        balanceEncrypted: false,
+        lockLabel: '',
         techList: 'IsoDep • NfcA',
-        statusNote: 'Simulasi BCA Flazz Gen 2'
+        statusNote: 'Simulasi BCA Flazz'
       },
       tapcash: {
         uid: '04:39:F1:02:88:7C:80',
@@ -1145,11 +1126,11 @@
         issuerKey: 'jakcard',
         cardName: 'JakCard Bank DKI',
         bankName: 'Bank DKI Jakarta',
-        cardNumber: '5198 4402 1903 7721',
+        cardNumber: '9902 4402 1903 7721',
         balance: 45500,
         balanceEncrypted: false,
         lockLabel: '',
-        techList: 'IsoDep • MifareClassic',
+        techList: 'IsoDep • NfcA',
         statusNote: 'Simulasi JakCard Bank DKI'
       },
       kmt: {
