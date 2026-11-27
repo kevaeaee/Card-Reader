@@ -1,522 +1,1184 @@
 <!DOCTYPE html>
-<html lang="id" data-theme="dark">
+<html lang="id">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>KUE NFC Reader</title>
-  <style>
-    :root {
-      --bg-base: #070b14;
-      --bg-surface: rgba(18, 25, 42, 0.72);
-      --bg-surface-strong: rgba(24, 34, 56, 0.88);
-      --border-glass: rgba(255, 255, 255, 0.12);
-      --text-primary: #f8fafc;
-      --text-secondary: #94a3b8;
-      --accent: #38bdf8;
-      --accent-glow: rgba(56, 189, 248, 0.35);
-      --success: #10b981;
-      --danger: #f43f5e;
-      --card-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.65);
-    }
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>KUE NFC Reader</title>
+<style>
+  :root {
+    --bg-primary: #070b14;
+    --bg-secondary: #0e1628;
+    --glass-bg: rgba(255, 255, 255, 0.06);
+    --glass-border: rgba(255, 255, 255, 0.14);
+    --glass-highlight: rgba(255, 255, 255, 0.22);
+    --text-main: #f8fafc;
+    --text-muted: #94a3b8;
+    --accent: #38bdf8;
+    --accent-glow: rgba(56, 189, 248, 0.35);
+    --success: #10b981;
+    --danger: #f43f5e;
+  }
 
-    [data-theme="light"] {
-      --bg-base: #eef2f9;
-      --bg-surface: rgba(255, 255, 255, 0.78);
-      --bg-surface-strong: rgba(255, 255, 255, 0.94);
-      --border-glass: rgba(15, 23, 42, 0.1);
-      --text-primary: #0f172a;
-      --text-secondary: #475569;
-      --accent: #0284c7;
-      --accent-glow: rgba(2, 132, 199, 0.25);
-      --card-shadow: 0 20px 40px -12px rgba(15, 23, 42, 0.18);
-    }
+  body.light-mode {
+    --bg-primary: #eef2f9;
+    --bg-secondary: #ffffff;
+    --glass-bg: rgba(255, 255, 255, 0.72);
+    --glass-border: rgba(15, 23, 42, 0.10);
+    --glass-highlight: rgba(255, 255, 255, 0.95);
+    --text-main: #0f172a;
+    --text-muted: #475569;
+  }
 
-    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    -webkit-tap-highlight-color: transparent;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+  }
 
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg-base);
-      color: var(--text-primary);
-      min-height: 100vh;
-      overflow-x: hidden;
-      transition: background 0.35s ease, color 0.35s ease;
-      padding: 16px;
-      padding-bottom: 40px;
-    }
+  body {
+    background: var(--bg-primary);
+    color: var(--text-main);
+    min-height: 100vh;
+    overflow-x: hidden;
+    transition: background 0.4s ease, color 0.4s ease;
+    padding: 18px 16px 36px;
+    position: relative;
+  }
 
-    .ambient-orb {
-      position: fixed;
-      border-radius: 50%;
-      filter: blur(90px);
-      z-index: -1;
-      opacity: 0.45;
-      pointer-events: none;
-    }
-    .orb-1 { width: 280px; height: 280px; background: #0ea5e9; top: -60px; left: -60px; }
-    .orb-2 { width: 260px; height: 260px; background: #6366f1; bottom: 5%; right: -70px; }
+  /* Ambient Dynamic Aura */
+  .ambient-orb {
+    position: fixed;
+    width: 320px;
+    height: 320px;
+    border-radius: 50%;
+    filter: blur(85px);
+    opacity: 0.45;
+    pointer-events: none;
+    z-index: 0;
+    transition: background 0.8s ease, transform 0.8s ease;
+  }
+  .orb-1 {
+    top: -80px;
+    left: -60px;
+    background: var(--accent);
+  }
+  .orb-2 {
+    bottom: 40px;
+    right: -90px;
+    background: #6366f1;
+  }
 
-    .container { max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+  .app-shell {
+    position: relative;
+    z-index: 1;
+    max-width: 440px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
 
-    /* Header */
-    .header {
-      display: flex; align-items: center; justify-content: space-between;
-      background: var(--bg-surface); backdrop-filter: blur(18px);
-      border: 1px solid var(--border-glass); border-radius: 20px;
-      padding: 12px 16px;
-    }
-    .brand { display: flex; align-items: center; gap: 10px; }
-    .brand-icon {
-      width: 36px; height: 36px; border-radius: 11px;
-      background: linear-gradient(135deg, #0ea5e9, #6366f1);
-      display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 15px;
-    }
-    .brand-title { font-size: 16px; font-weight: 700; letter-spacing: -0.3px; }
-    .nfc-badge {
-      display: inline-flex; align-items: center; gap: 5px;
-      font-size: 11px; font-weight: 600; color: var(--success);
-    }
-    .pulse-dot {
-      width: 7px; height: 7px; border-radius: 50%; background: var(--success);
-      animation: pulse 1.6s infinite;
-    }
-    @keyframes pulse {
-      0%, 100% { transform: scale(1); opacity: 1; }
-      50% { transform: scale(1.6); opacity: 0.45; }
-    }
+  /* Top Bar */
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 2px;
+  }
 
-    .controls { display: flex; align-items: center; gap: 8px; }
-    .pill-btn {
-      background: var(--bg-surface-strong); border: 1px solid var(--border-glass);
-      color: var(--text-primary); border-radius: 12px; padding: 7px 11px;
-      font-size: 12px; font-weight: 600; cursor: pointer;
-      display: inline-flex; align-items: center; gap: 6px;
-      transition: transform 0.15s ease, border-color 0.2s ease;
-    }
-    .pill-btn:active { transform: scale(0.95); }
-    .pill-btn.active { border-color: var(--accent); color: var(--accent); }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
 
-    /* Radar Scan Banner */
-    .scan-banner {
-      background: var(--bg-surface); backdrop-filter: blur(18px);
-      border: 1px solid var(--border-glass); border-radius: 22px;
-      padding: 16px; display: flex; align-items: center; gap: 14px;
-      position: relative; overflow: hidden;
-    }
-    .radar-ring {
-      width: 48px; height: 48px; border-radius: 50%; flex-shrink: 0;
-      background: rgba(56, 189, 248, 0.14); border: 1.5px solid var(--accent);
-      display: grid; place-items: center; position: relative;
-    }
-    .radar-ring::after {
-      content: ""; position: absolute; inset: -6px; border-radius: 50%;
-      border: 1.5px solid var(--accent); opacity: 0;
-      animation: ripple 2s infinite;
-    }
-    @keyframes ripple {
-      0% { transform: scale(0.85); opacity: 0.8; }
-      100% { transform: scale(1.35); opacity: 0; }
-    }
-    .scan-info h3 { font-size: 14px; font-weight: 700; margin-bottom: 3px; }
-    .scan-info p { font-size: 12px; color: var(--text-secondary); line-height: 1.4; }
+  .brand-badge {
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
+    background: linear-gradient(135deg, #0ea5e9, #2563eb);
+    display: grid;
+    place-items: center;
+    box-shadow: 0 8px 20px rgba(37, 99, 235, 0.35);
+    color: #fff;
+    font-weight: 800;
+    font-size: 14px;
+    letter-spacing: 0.5px;
+  }
 
-    /* 3D Card */
-    .card-stage { perspective: 1100px; width: 100%; height: 215px; cursor: pointer; }
-    .card-inner {
-      width: 100%; height: 100%; position: relative;
-      transform-style: preserve-3d;
-      transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
-    }
-    .card-inner.flipped { transform: rotateY(180deg); }
-    .card-face {
-      position: absolute; inset: 0; border-radius: 24px; padding: 22px;
-      backface-visibility: hidden; box-shadow: var(--card-shadow);
-      display: flex; flex-direction: column; justify-content: space-between;
-      color: #fff; overflow: hidden;
-      border: 1px solid rgba(255, 255, 255, 0.24);
-    }
-    .card-face::before {
-      content: ""; position: absolute; inset: 0;
-      background: radial-gradient(circle at 80% 15%, rgba(255,255,255,0.28), transparent 55%);
-      pointer-events: none;
-    }
-    .card-back { transform: rotateY(180deg); background: linear-gradient(135deg, #1e293b, #0f172a); }
+  .brand-title h1 {
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: -0.2px;
+  }
 
-    /* Issuer Themes */
-    .theme-emoney { background: linear-gradient(135deg, #003d79 0%, #0066b3 55%, #f39c12 140%); }
-    .theme-flazz { background: linear-gradient(135deg, #005baa 0%, #0088cc 65%, #38bdf8 130%); }
-    .theme-brizzi { background: linear-gradient(135deg, #00529c 0%, #f36f21 125%); }
-    .theme-tapcash { background: linear-gradient(135deg, #005e6a 0%, #f15a22 125%); }
-    .theme-kmt { background: linear-gradient(135deg, #b91c1c 0%, #ea580c 110%); }
-    .theme-jakcard { background: linear-gradient(135deg, #dc2626 0%, #991b1b 100%); }
+  .brand-title p {
+    font-size: 11px;
+    color: var(--text-muted);
+  }
 
-    .card-top { display: flex; justify-content: space-between; align-items: center; }
-    .issuer-name { font-size: 18px; font-weight: 800; letter-spacing: 0.3px; }
-    .nfc-wave { font-size: 13px; opacity: 0.9; font-weight: 600; }
+  .theme-btn {
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    backdrop-filter: blur(16px);
+    color: var(--text-main);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    font-size: 16px;
+    transition: transform 0.2s ease;
+  }
+  .theme-btn:active {
+    transform: scale(0.92);
+  }
 
-    .chip-row { display: flex; align-items: center; gap: 12px; }
-    .emv-chip {
-      width: 44px; height: 32px; border-radius: 7px;
-      background: linear-gradient(135deg, #fde68a, #d97706);
-      border: 1px solid rgba(255,255,255,0.45);
-    }
-    .card-num { font-family: "Courier New", monospace; font-size: 16px; font-weight: 700; letter-spacing: 1.5px; }
-    .card-bottom { display: flex; justify-content: space-between; align-items: flex-end; font-size: 11px; opacity: 0.9; }
+  /* Control Toggles Panel (Saldo Reader & SFX) */
+  .controls-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
 
-    /* Balance Panel */
-    .panel {
-      background: var(--bg-surface); backdrop-filter: blur(18px);
-      border: 1px solid var(--border-glass); border-radius: 22px; padding: 18px;
-    }
-    .bal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
-    .bal-label { font-size: 12px; color: var(--text-secondary); font-weight: 600; }
-    .bal-amount { font-size: 30px; font-weight: 800; letter-spacing: -0.6px; margin-bottom: 14px; }
+  .glass-pill {
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border-radius: 18px;
+    padding: 12px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    box-shadow: inset 0 1px 0 var(--glass-highlight);
+  }
 
-    .meta-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-    .meta-box {
-      background: var(--bg-surface-strong); border: 1px solid var(--border-glass);
-      border-radius: 14px; padding: 10px 12px;
-    }
-    .meta-k { font-size: 11px; color: var(--text-secondary); margin-bottom: 2px; }
-    .meta-v { font-size: 12.5px; font-weight: 700; word-break: break-all; }
+  .control-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
 
-    /* Action Buttons */
-    .actions-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 14px; }
-    .act-btn {
-      border: 1px solid var(--border-glass); background: var(--bg-surface-strong);
-      color: var(--text-primary); border-radius: 14px; padding: 11px;
-      font-size: 12.5px; font-weight: 700; cursor: pointer;
-      transition: transform 0.15s ease, background 0.2s ease;
-    }
-    .act-btn:active { transform: scale(0.96); }
-    .act-btn.primary { background: var(--accent); color: #031525; border: none; }
+  .control-label {
+    font-size: 12.5px;
+    font-weight: 600;
+  }
 
-    /* Presets */
-    .preset-row { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
-    .preset-row::-webkit-scrollbar { display: none; }
-    .preset-chip {
-      flex-shrink: 0; padding: 8px 13px; border-radius: 999px;
-      background: var(--bg-surface); border: 1px solid var(--border-glass);
-      color: var(--text-primary); font-size: 12px; font-weight: 600; cursor: pointer;
-    }
-    .preset-chip.active { background: var(--accent); color: #031525; border-color: var(--accent); }
+  .control-sub {
+    font-size: 10.5px;
+    color: var(--text-muted);
+    font-weight: 500;
+  }
 
-    /* History */
-    .hist-item {
-      display: flex; justify-content: space-between; align-items: center;
-      padding: 11px 0; border-bottom: 1px solid var(--border-glass);
-    }
-    .hist-item:last-child { border-bottom: none; padding-bottom: 0; }
-    .hist-title { font-size: 13px; font-weight: 600; }
-    .hist-time { font-size: 11px; color: var(--text-secondary); }
-    .hist-val.plus { color: var(--success); font-weight: 700; font-size: 13px; }
-    .hist-val.minus { color: var(--danger); font-weight: 700; font-size: 13px; }
-  </style>
+  /* iOS Liquid Toggle Switch */
+  .switch {
+    position: relative;
+    width: 46px;
+    height: 26px;
+    flex-shrink: 0;
+  }
+  .switch input {
+    opacity: 0;
+    width: 0;
+    height: 0;
+  }
+  .slider {
+    position: absolute;
+    inset: 0;
+    background: rgba(148, 163, 184, 0.28);
+    border-radius: 999px;
+    cursor: pointer;
+    transition: 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+  }
+  .slider::before {
+    content: "";
+    position: absolute;
+    height: 20px;
+    width: 20px;
+    left: 2px;
+    top: 2px;
+    background: #ffffff;
+    border-radius: 50%;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+    transition: 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .switch input:checked + .slider {
+    background: linear-gradient(135deg, #0ea5e9, #10b981);
+  }
+  .switch input:checked + .slider::before {
+    transform: translateX(20px);
+  }
+
+  /* Radar Status Banner */
+  .status-banner {
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    backdrop-filter: blur(18px);
+    border-radius: 16px;
+    padding: 11px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .status-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .pulse-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--success);
+    position: relative;
+    flex-shrink: 0;
+  }
+  .pulse-dot::after {
+    content: "";
+    position: absolute;
+    inset: -5px;
+    border-radius: 50%;
+    border: 2px solid var(--success);
+    animation: radarPulse 1.8s infinite ease-out;
+  }
+  .pulse-dot.paused {
+    background: var(--danger);
+  }
+  .pulse-dot.paused::after {
+    display: none;
+  }
+
+  @keyframes radarPulse {
+    0% { transform: scale(0.7); opacity: 0.9; }
+    100% { transform: scale(1.9); opacity: 0; }
+  }
+
+  .status-text {
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  .flip-hint {
+    font-size: 10.5px;
+    color: var(--accent);
+    background: rgba(56, 189, 248, 0.12);
+    padding: 4px 9px;
+    border-radius: 999px;
+    font-weight: 600;
+    cursor: pointer;
+    border: none;
+  }
+
+  /* 3D Interactive Card Stage */
+  .card-stage {
+    perspective: 1300px;
+    width: 100%;
+    aspect-ratio: 1.586 / 1;
+    margin: 2px 0;
+    user-select: none;
+    touch-action: none;
+  }
+
+  .card-3d-wrapper {
+    width: 100%;
+    height: 100%;
+    position: relative;
+    transform-style: preserve-3d;
+    transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+    cursor: grab;
+  }
+
+  .card-3d-wrapper.dragging {
+    transition: none;
+  }
+
+  .card-3d-wrapper.is-flipped {
+    transform: rotateY(180deg);
+  }
+
+  .card-face {
+    position: absolute;
+    inset: 0;
+    border-radius: 22px;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    overflow: hidden;
+    padding: 20px 22px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    box-shadow:
+      0 22px 45px -12px rgba(0, 0, 0, 0.55),
+      inset 0 1px 1px rgba(255, 255, 255, 0.45);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    color: #ffffff;
+    transition: background 0.6s ease;
+  }
+
+  /* Issuer Themes */
+  .theme-standby {
+    background: linear-gradient(135deg, #1e293b 0%, #0f172a 55%, #1d4ed8 100%);
+  }
+  .theme-emoney {
+    background: linear-gradient(135deg, #061c3d 0%, #0f3d7a 52%, #d97706 115%);
+  }
+  .theme-flazz {
+    background: linear-gradient(135deg, #002b80 0%, #0055cc 50%, #00b4d8 100%);
+  }
+  .theme-tapcash {
+    background: linear-gradient(135deg, #004d56 0%, #007782 50%, #f15a22 105%);
+  }
+  .theme-brizzi {
+    background: linear-gradient(135deg, #002f6c 0%, #00529c 55%, #f37021 108%);
+  }
+  .theme-jakcard {
+    background: linear-gradient(135deg, #7f1d1d 0%, #dc2626 55%, #f59e0b 110%);
+  }
+  .theme-kmt {
+    background: linear-gradient(135deg, #18181b 0%, #991b1b 55%, #ea580c 105%);
+  }
+
+  /* Geometric Pattern Overlay on Card */
+  .card-pattern {
+    position: absolute;
+    inset: 0;
+    background-image:
+      radial-gradient(circle at 85% 20%, rgba(255, 255, 255, 0.18) 0%, transparent 45%),
+      radial-gradient(circle at 15% 85%, rgba(255, 255, 255, 0.12) 0%, transparent 40%);
+    pointer-events: none;
+  }
+
+  /* Dynamic Specular Glare */
+  .card-glare {
+    position: absolute;
+    inset: -50%;
+    background: radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.28), transparent 55%);
+    opacity: 0.4;
+    pointer-events: none;
+    mix-blend-mode: overlay;
+    transition: opacity 0.3s ease;
+  }
+
+  .card-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    position: relative;
+    z-index: 2;
+  }
+
+  .issuer-badge {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .issuer-name {
+    font-size: 19px;
+    font-weight: 800;
+    letter-spacing: 0.3px;
+    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+  }
+
+  .issuer-bank {
+    font-size: 10.5px;
+    opacity: 0.85;
+    font-weight: 500;
+    letter-spacing: 0.4px;
+    text-transform: uppercase;
+  }
+
+  /* Contactless Wave SVG */
+  .nfc-waves {
+    width: 28px;
+    height: 28px;
+    opacity: 0.9;
+  }
+
+  .card-middle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: relative;
+    z-index: 2;
+  }
+
+  /* Metallic EMV Chip */
+  .emv-chip {
+    width: 44px;
+    height: 32px;
+    border-radius: 7px;
+    background: linear-gradient(135deg, #fde68a 0%, #d97706 50%, #fef08a 100%);
+    border: 1px solid rgba(255, 255, 255, 0.5);
+    position: relative;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+    overflow: hidden;
+  }
+  .emv-chip::before, .emv-chip::after {
+    content: "";
+    position: absolute;
+    border: 1px solid rgba(120, 53, 15, 0.45);
+  }
+  .emv-chip::before {
+    inset: 6px 0;
+    border-left: none;
+    border-right: none;
+  }
+  .emv-chip::after {
+    inset: 0 14px;
+    border-top: none;
+    border-bottom: none;
+  }
+
+  .card-tech-tag {
+    font-size: 10px;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.28);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    letter-spacing: 0.6px;
+  }
+
+  .card-bottom {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .card-number-display {
+    font-family: "Courier New", Courier, monospace;
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: 2.2px;
+    text-shadow: 0 2px 4px rgba(0, 0, 0, 0.45);
+  }
+
+  .card-meta-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 10.5px;
+    opacity: 0.88;
+  }
+
+  /* Back Face of 3D Card */
+  .card-back {
+    transform: rotateY(180deg);
+    padding: 0;
+    justify-content: flex-start;
+  }
+
+  .mag-stripe {
+    width: 100%;
+    height: 42px;
+    background: #090d16;
+    margin-top: 22px;
+  }
+
+  .back-content {
+    padding: 16px 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    font-size: 11.5px;
+  }
+
+  .uid-box {
+    background: rgba(255, 255, 255, 0.92);
+    color: #0f172a;
+    padding: 8px 12px;
+    border-radius: 8px;
+    font-family: monospace;
+    font-weight: 700;
+    display: flex;
+    justify-content: space-between;
+  }
+
+  /* Balance Readout Card */
+  .balance-card {
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border-radius: 22px;
+    padding: 18px 20px;
+    box-shadow: inset 0 1px 0 var(--glass-highlight);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .balance-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .balance-title {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+  }
+
+  .issuer-pill {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(56, 189, 248, 0.16);
+    color: var(--accent);
+  }
+
+  .balance-amount {
+    font-size: 32px;
+    font-weight: 800;
+    letter-spacing: -0.8px;
+    line-height: 1.1;
+  }
+
+  .balance-subnote {
+    font-size: 12px;
+    color: var(--text-muted);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  /* Quick Preview / Test Card Bar */
+  .preview-section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .section-label {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text-muted);
+    padding-left: 2px;
+  }
+
+  .issuer-chips {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    scrollbar-width: none;
+  }
+  .issuer-chips::-webkit-scrollbar {
+    display: none;
+  }
+
+  .chip-btn {
+    flex-shrink: 0;
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    color: var(--text-main);
+    padding: 8px 13px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+  .chip-btn:active {
+    transform: scale(0.94);
+    background: var(--accent);
+    color: #fff;
+  }
+
+  /* Scan History */
+  .history-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .history-item {
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    border-radius: 15px;
+    padding: 11px 14px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .hist-left {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .hist-name {
+    font-size: 13px;
+    font-weight: 700;
+  }
+
+  .hist-num {
+    font-size: 11px;
+    color: var(--text-muted);
+    font-family: monospace;
+  }
+
+  .hist-bal {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--success);
+  }
+
+  @keyframes cardPopIn {
+    0% { transform: scale(0.9) rotateX(12deg); opacity: 0.6; }
+    60% { transform: scale(1.03) rotateX(-3deg); opacity: 1; }
+    100% { transform: scale(1) rotateX(0deg); opacity: 1; }
+  }
+  .card-pop {
+    animation: cardPopIn 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+</style>
 </head>
 <body>
-  <div class="ambient-orb orb-1"></div>
-  <div class="ambient-orb orb-2"></div>
 
-  <div class="container">
-    <!-- Header -->
-    <div class="header">
-      <div class="brand">
-        <div class="brand-icon">K</div>
-        <div>
-          <div class="brand-title">KUE NFC Reader</div>
-          <div class="nfc-badge">
-            <span class="pulse-dot"></span>
-            <span id="nfcModeLabel">Native NFC Siap</span>
-          </div>
-        </div>
-      </div>
-      <div class="controls">
-        <button class="pill-btn active" id="soundToggleBtn" onclick="toggleSound()">
-          <span id="soundIcon">🔊</span>
-          <span id="soundText">Suara: ON</span>
-        </button>
-        <button class="pill-btn" id="themeToggleBtn" onclick="toggleTheme()">🌓</button>
+<div class="ambient-orb orb-1" id="orb1"></div>
+<div class="ambient-orb orb-2" id="orb2"></div>
+
+<div class="app-shell">
+  <!-- Header -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-badge">KUE</div>
+      <div class="brand-title">
+        <h1>KUE NFC Reader</h1>
+        <p id="hardwareSubtitle">Siap memindai kartu uang elektronik</p>
       </div>
     </div>
+    <button class="theme-btn" id="themeToggle" title="Ganti Tema">🌙</button>
+  </header>
 
-    <!-- Native Scan Prompt -->
-    <div class="scan-banner">
-      <div class="radar-ring">📡</div>
-      <div class="scan-info">
-        <h3 id="scanHeadline">Tempelkan Kartu ke Belakang HP</h3>
-        <p id="scanSubtext">Sensor NFC aktif mengunci pembacaan agar tidak berpindah ke aplikasi lain.</p>
+  <!-- Toggles: Saldo Reader & SFX -->
+  <div class="controls-grid">
+    <div class="glass-pill">
+      <div class="control-info">
+        <span class="control-label">Saldo Reader</span>
+        <span class="control-sub" id="readerStateText">Aktif (Siap Tap)</span>
       </div>
+      <label class="switch">
+        <input type="checkbox" id="toggleReader" checked />
+        <span class="slider"></span>
+      </label>
     </div>
 
-    <!-- Preset Selector (Untuk Uji Coba / Preview) -->
-    <div class="preset-row" id="presetRow">
-      <button class="preset-chip active" onclick="loadPreset('emoney', this)">Mandiri e-Money</button>
-      <button class="preset-chip" onclick="loadPreset('flazz', this)">BCA Flazz</button>
-      <button class="preset-chip" onclick="loadPreset('brizzi', this)">BRI Brizzi</button>
-      <button class="preset-chip" onclick="loadPreset('tapcash', this)">BNI TapCash</button>
-      <button class="preset-chip" onclick="loadPreset('kmt', this)">KMT Commuter</button>
-      <button class="preset-chip" onclick="loadPreset('jakcard', this)">JakCard</button>
-    </div>
-
-    <!-- 3D Card -->
-    <div class="card-stage" onclick="flipCard()">
-      <div class="card-inner" id="cardInner">
-        <div class="card-face theme-emoney" id="cardFront">
-          <div class="card-top">
-            <span class="issuer-name" id="cardIssuer">Mandiri e-Money</span>
-            <span class="nfc-wave">NFC )))</span>
-          </div>
-          <div class="chip-row">
-            <div class="emv-chip"></div>
-            <div class="card-num" id="cardNumber">6032 9814 4420 8819</div>
-          </div>
-          <div class="card-bottom">
-            <span id="cardTech">ISO 14443-4 / IsoDep</span>
-            <span>Ketuk untuk balik kartu</span>
-          </div>
-        </div>
-        <div class="card-face card-back">
-          <div style="height: 36px; background: #020617; margin: 0 -22px;"></div>
-          <div style="font-size: 12px; color: #cbd5e1; line-height: 1.5;">
-            <div><strong>UID Chip:</strong> <span id="backUid">04:A2:7C:91:3E:80</span></div>
-            <div><strong>Status Pembacaan:</strong> <span id="backNote">Mode Simulasi</span></div>
-          </div>
-          <div style="font-size: 11px; color: #94a3b8;">KUE NFC Native Bridge v1.0</div>
-        </div>
+    <div class="glass-pill">
+      <div class="control-info">
+        <span class="control-label">Efek Suara (SFX)</span>
+        <span class="control-sub" id="sfxStateText">Aktif</span>
       </div>
-    </div>
-
-    <!-- Balance & Metadata -->
-    <div class="panel">
-      <div class="bal-header">
-        <span class="bal-label">SALDO KARTU TERBACA</span>
-        <button class="pill-btn" onclick="toggleHideBalance()" id="hideBalBtn">👁️ Sembunyikan</button>
-      </div>
-      <div class="bal-amount" id="balanceDisplay">Rp 145.500</div>
-
-      <div class="meta-grid">
-        <div class="meta-box">
-          <div class="meta-k">Serial UID Chip</div>
-          <div class="meta-v" id="uidDisplay">04:A2:7C:91:3E:80</div>
-        </div>
-        <div class="meta-box">
-          <div class="meta-k">Protokol Kartu</div>
-          <div class="meta-v" id="techDisplay">IsoDep, NfcA</div>
-        </div>
-      </div>
-
-      <div class="actions-grid">
-        <button class="act-btn" onclick="simulateTx(-4500, 'Tap Gerbang KRL')">Tap KRL (-Rp 4.500)</button>
-        <button class="act-btn primary" onclick="simulateTx(50000, 'Top Up Saldo')">Top Up (+Rp 50.000)</button>
-      </div>
-    </div>
-
-    <!-- Transaction Log -->
-    <div class="panel">
-      <div class="bal-label" style="margin-bottom: 8px;">RIWAYAT AKTIVITAS</div>
-      <div id="historyList"></div>
+      <label class="switch">
+        <input type="checkbox" id="toggleSfx" checked />
+        <span class="slider"></span>
+      </label>
     </div>
   </div>
 
-  <script>
-    const PRESETS = {
-      emoney: { name: 'Mandiri e-Money', theme: 'theme-emoney', num: '6032 9814 4420 8819', bal: 145500, uid: '04:A2:7C:91:3E:80', tech: 'IsoDep, NfcA' },
-      flazz:  { name: 'BCA Flazz', theme: 'theme-flazz', num: '0142 7731 0921 5510', bal: 88000, uid: '04:5B:19:E2:4A:11', tech: 'IsoDep, NfcA' },
-      brizzi: { name: 'BRI Brizzi', theme: 'theme-brizzi', num: '6013 5002 8190 3312', bal: 62500, uid: '04:91:3D:88:12:C4', tech: 'IsoDep, NfcA' },
-      tapcash:{ name: 'BNI TapCash', theme: 'theme-tapcash', num: '7546 1109 8823 4019', bal: 112000, uid: '04:77:8A:20:5F:90', tech: 'IsoDep, NfcA' },
-      kmt:    { name: 'KMT KAI Commuter', theme: 'theme-kmt', num: '1008 4419 7720 1190', bal: 34000, uid: '01:14:9E:33:A1:08', tech: 'NfcF (FeliCa)' },
-      jakcard:{ name: 'JakCard Bank DKI', theme: 'theme-jakcard', num: '5891 2004 6618 9021', bal: 50000, uid: '04:C1:44:7B:09:E3', tech: 'IsoDep, NfcA' }
-    };
+  <!-- Radar Status -->
+  <div class="status-banner">
+    <div class="status-left">
+      <div class="pulse-dot" id="pulseDot"></div>
+      <span class="status-text" id="statusBannerText">Tempelkan kartu ke sensor NFC belakang HP</span>
+    </div>
+    <button class="flip-hint" id="flipCardBtn">Balik 3D ↻</button>
+  </div>
 
-    let state = {
-      soundOn: true,
-      hidden: false,
-      balance: 145500,
-      history: [
-        { title: 'Top Up Mobile Banking', time: 'Hari ini, 08:15', amount: 100000 },
-        { title: 'Tap Masuk Stasiun Sudimara', time: 'Kemarin, 17:40', amount: -4500 }
-      ]
-    };
+  <!-- 3D Interactive Card -->
+  <div class="card-stage" id="cardStage">
+    <div class="card-3d-wrapper" id="cardWrapper">
+      <!-- FRONT -->
+      <div class="card-face theme-standby" id="cardFront">
+        <div class="card-pattern"></div>
+        <div class="card-glare" id="cardGlare"></div>
 
-    // Web Audio Sound Synthesizer
-    const SoundFX = {
-      ctx: null,
-      init() {
-        if (!this.ctx) {
-          const AudioCtx = window.AudioContext || window.webkitAudioContext;
-          if (AudioCtx) this.ctx = new AudioCtx();
-        }
-        if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
-      },
-      play(type) {
-        if (!state.soundOn) return;
-        this.init();
-        if (!this.ctx) return;
-
-        const now = this.ctx.currentTime;
-        const osc = this.ctx.createOscillator();
-        const gain = this.ctx.createGain();
-        osc.connect(gain);
-        gain.connect(this.ctx.destination);
-
-        if (type === 'scan') {
-          osc.type = 'sine';
-          osc.frequency.setValueAtTime(880, now);
-          osc.frequency.setValueAtTime(1318.5, now + 0.09);
-          gain.gain.setValueAtTime(0.18, now);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
-          osc.start(now); osc.stop(now + 0.28);
-        } else if (type === 'tap') {
-          osc.type = 'triangle';
-          osc.frequency.setValueAtTime(620, now);
-          gain.gain.setValueAtTime(0.14, now);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
-          osc.start(now); osc.stop(now + 0.14);
-        } else if (type === 'topup') {
-          osc.type = 'sine';
-          osc.frequency.setValueAtTime(523.25, now);
-          osc.frequency.setValueAtTime(659.25, now + 0.08);
-          osc.frequency.setValueAtTime(783.99, now + 0.16);
-          gain.gain.setValueAtTime(0.16, now);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
-          osc.start(now); osc.stop(now + 0.34);
-        } else if (type === 'error') {
-          osc.type = 'sawtooth';
-          osc.frequency.setValueAtTime(220, now);
-          gain.gain.setValueAtTime(0.14, now);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
-          osc.start(now); osc.stop(now + 0.25);
-        }
-      }
-    };
-
-    function formatRp(val) {
-      if (val < 0) return 'Chip Terdeteksi (Terenkripsi)';
-      return 'Rp ' + val.toLocaleString('id-ID');
-    }
-
-    function renderBalance() {
-      const el = document.getElementById('balanceDisplay');
-      el.textContent = state.hidden ? 'Rp •••••••' : formatRp(state.balance);
-    }
-
-    function renderHistory() {
-      const list = document.getElementById('historyList');
-      list.innerHTML = state.history.map(item => `
-        <div class="hist-item">
-          <div>
-            <div class="hist-title">${item.title}</div>
-            <div class="hist-time">${item.time}</div>
+        <div class="card-top">
+          <div class="issuer-badge">
+            <span class="issuer-name" id="cardIssuerName">SIAP PINDAI KARTU</span>
+            <span class="issuer-bank" id="cardBankName">e-Money • Flazz • TapCash • Brizzi • JakCard • KMT</span>
           </div>
-          <div class="hist-val ${item.amount >= 0 ? 'plus' : 'minus'}">
-            ${item.amount >= 0 ? '+' : '-'}Rp ${Math.abs(item.amount).toLocaleString('id-ID')}
+          <svg class="nfc-waves" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+            <path d="M8.5 14.5a3.5 3.5 0 0 1 0-5" />
+            <path d="M11.5 17a7 7 0 0 1 0-10" />
+            <path d="M14.5 19.5a10.5 10.5 0 0 1 0-15" />
+          </svg>
+        </div>
+
+        <div class="card-middle">
+          <div class="emv-chip"></div>
+          <span class="card-tech-tag" id="cardTechTag">NFC ISO-14443</span>
+        </div>
+
+        <div class="card-bottom">
+          <div class="card-number-display" id="cardNumberDisplay">•••• •••• •••• ••••</div>
+          <div class="card-meta-row">
+            <span id="cardUidShort">UID: MENUNGGU TAP</span>
+            <span>CONTACTLESS</span>
           </div>
         </div>
-      `).join('');
+      </div>
+
+      <!-- BACK -->
+      <div class="card-face card-back theme-standby" id="cardBack">
+        <div class="mag-stripe"></div>
+        <div class="back-content">
+          <div class="uid-box">
+            <span>CHIP UID</span>
+            <span id="backUidFull">--:--:--:--</span>
+          </div>
+          <p style="opacity:0.85; line-height:1.4;">
+            Deteksi otomatis multi-penerbit Indonesia. Geser jari di atas kartu untuk memutar sudut 3D.
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Balance Readout -->
+  <div class="balance-card">
+    <div class="balance-header">
+      <span class="balance-title">Saldo Terbaca</span>
+      <span class="issuer-pill" id="balanceIssuerPill">Standby</span>
+    </div>
+    <div class="balance-amount" id="balanceAmount">Rp —</div>
+    <div class="balance-subnote" id="balanceSubnote">
+      Tempelkan kartu untuk mendeteksi jenis kartu, nomor, dan saldo otomatis.
+    </div>
+  </div>
+
+  <!-- Preview Kartu 3D -->
+  <div class="preview-section">
+    <span class="section-label">Uji Tampilan 3D & SFX Kartu:</span>
+    <div class="issuer-chips">
+      <button class="chip-btn" onclick="simulateCard('emoney')">e-Money</button>
+      <button class="chip-btn" onclick="simulateCard('flazz')">BCA Flazz</button>
+      <button class="chip-btn" onclick="simulateCard('tapcash')">BNI TapCash</button>
+      <button class="chip-btn" onclick="simulateCard('brizzi')">BRI Brizzi</button>
+      <button class="chip-btn" onclick="simulateCard('jakcard')">JakCard</button>
+      <button class="chip-btn" onclick="simulateCard('kmt')">KMT KRL</button>
+    </div>
+  </div>
+
+  <!-- Recent Scans -->
+  <div class="preview-section" id="historySection" style="display:none;">
+    <span class="section-label">Riwayat Pemindaian Terakhir</span>
+    <div class="history-list" id="historyList"></div>
+  </div>
+</div>
+
+<script>
+  // --- STATE & STORAGE ---
+  let sfxEnabled = localStorage.getItem('kue_sfx') !== 'false';
+  let readerEnabled = localStorage.getItem('kue_reader') !== 'false';
+  let isLightMode = localStorage.getItem('kue_light') === 'true';
+  let isFlipped = false;
+  let scanHistory = JSON.parse(localStorage.getItem('kue_history') || '[]');
+
+  const toggleReaderEl = document.getElementById('toggleReader');
+  const toggleSfxEl = document.getElementById('toggleSfx');
+  const themeToggleEl = document.getElementById('themeToggle');
+
+  toggleReaderEl.checked = readerEnabled;
+  toggleSfxEl.checked = sfxEnabled;
+  if (isLightMode) {
+    document.body.classList.add('light-mode');
+    themeToggleEl.textContent = '☀️';
+  }
+
+  // Sync initial reader state with Android Native Bridge
+  if (window.AndroidNFC && window.AndroidNFC.setBalanceReaderEnabled) {
+    window.AndroidNFC.setBalanceReaderEnabled(readerEnabled);
+  }
+  updateReaderVisualState();
+  updateSfxVisualState();
+  renderHistory();
+
+  // --- WEB AUDIO API SFX SYNTHESIZER ---
+  let audioCtx = null;
+  function getAudioCtx() {
+    if (!audioCtx) {
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      if (AudioContext) audioCtx = new AudioContext();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') {
+      audioCtx.resume();
+    }
+    return audioCtx;
+  }
+
+  function playToggleSfx(isOn) {
+    if (!sfxEnabled) return;
+    const ctx = getAudioCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(isOn ? 520 : 420, now);
+    osc.frequency.exponentialRampToValueAtTime(isOn ? 880 : 260, now + 0.09);
+    gain.gain.setValueAtTime(0.16, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.1);
+  }
+
+  function playFlipSfx() {
+    if (!sfxEnabled) return;
+    const ctx = getAudioCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(220, now);
+    osc.frequency.exponentialRampToValueAtTime(480, now + 0.12);
+    gain.gain.setValueAtTime(0.12, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.13);
+  }
+
+  function playCardSuccessSfx() {
+    if (!sfxEnabled) return;
+    const ctx = getAudioCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const notes = [587.33, 880, 1174.66]; // D5 -> A5 -> D6 chime
+    notes.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      const start = now + idx * 0.065;
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.linearRampToValueAtTime(0.18, start + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.32);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.34);
+    });
+  }
+
+  function playPausedBuzzSfx() {
+    if (!sfxEnabled) return;
+    const ctx = getAudioCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(160, now);
+    osc.frequency.linearRampToValueAtTime(120, now + 0.16);
+    gain.gain.setValueAtTime(0.12, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.18);
+  }
+
+  // --- TOGGLE HANDLERS ---
+  toggleReaderEl.addEventListener('change', (e) => {
+    readerEnabled = e.target.checked;
+    localStorage.setItem('kue_reader', readerEnabled);
+    playToggleSfx(readerEnabled);
+    if (window.AndroidNFC && window.AndroidNFC.setBalanceReaderEnabled) {
+      window.AndroidNFC.setBalanceReaderEnabled(readerEnabled);
+    }
+    updateReaderVisualState();
+  });
+
+  toggleSfxEl.addEventListener('change', (e) => {
+    sfxEnabled = e.target.checked;
+    localStorage.setItem('kue_sfx', sfxEnabled);
+    if (sfxEnabled) playToggleSfx(true);
+    updateSfxVisualState();
+  });
+
+  themeToggleEl.addEventListener('click', () => {
+    isLightMode = !isLightMode;
+    localStorage.setItem('kue_light', isLightMode);
+    document.body.classList.toggle('light-mode', isLightMode);
+    themeToggleEl.textContent = isLightMode ? '☀️' : '🌙';
+    playToggleSfx(!isLightMode);
+  });
+
+  function updateReaderVisualState() {
+    const stateText = document.getElementById('readerStateText');
+    const pulseDot = document.getElementById('pulseDot');
+    const statusText = document.getElementById('statusBannerText');
+
+    if (readerEnabled) {
+      stateText.textContent = 'Aktif (Siap Tap)';
+      pulseDot.classList.remove('paused');
+      statusText.textContent = 'Tempelkan kartu ke sensor NFC belakang HP';
+    } else {
+      stateText.textContent = 'Nonaktif (OFF)';
+      pulseDot.classList.add('paused');
+      statusText.textContent = 'Saldo Reader dimatikan — aktifkan saklar untuk memindai';
+    }
+  }
+
+  function updateSfxVisualState() {
+    document.getElementById('sfxStateText').textContent = sfxEnabled ? 'Aktif' : 'Mati (Mute)';
+  }
+
+  // --- 3D CARD INTERACTION (TILT & FLIP) ---
+  const cardStage = document.getElementById('cardStage');
+  const cardWrapper = document.getElementById('cardWrapper');
+  const cardGlare = document.getElementById('cardGlare');
+  const flipBtn = document.getElementById('flipCardBtn');
+
+  flipBtn.addEventListener('click', () => {
+    isFlipped = !isFlipped;
+    cardWrapper.style.transform = isFlipped ? 'rotateY(180deg)' : 'rotateY(0deg)';
+    playFlipSfx();
+  });
+
+  let isDragging = false;
+  cardStage.addEventListener('pointerdown', (e) => {
+    isDragging = true;
+    cardWrapper.classList.add('dragging');
+    handleTilt(e);
+  });
+
+  window.addEventListener('pointermove', (e) => {
+    if (!isDragging) return;
+    handleTilt(e);
+  });
+
+  window.addEventListener('pointerup', () => {
+    if (!isDragging) return;
+    isDragging = false;
+    cardWrapper.classList.remove('dragging');
+    cardWrapper.style.transform = isFlipped ? 'rotateY(180deg)' : 'rotateY(0deg)';
+  });
+
+  function handleTilt(e) {
+    const rect = cardStage.getBoundingClientRect();
+    const x = (e.clientX - rect.left) / rect.width;
+    const y = (e.clientY - rect.top) / rect.height;
+    const rotateY = (x - 0.5) * 28 + (isFlipped ? 180 : 0);
+    const rotateX = (0.5 - y) * 24;
+    cardWrapper.style.transform = `rotateX(${rotateX.toFixed(1)}deg) rotateY(${rotateY.toFixed(1)}deg)`;
+    cardGlare.style.transform = `translate(${(x - 0.5) * 45}%, ${(y - 0.5) * 45}%)`;
+  }
+
+  // --- RENDER DETECTED CARD ---
+  const ISSUER_AURAS = {
+    emoney: '#2563eb',
+    flazz: '#00a8e8',
+    tapcash: '#f15a22',
+    brizzi: '#f37021',
+    jakcard: '#dc2626',
+    kmt: '#ea580c'
+  };
+
+  function formatRupiah(num) {
+    return 'Rp ' + Number(num).toLocaleString('id-ID');
+  }
+
+  function animateBalance(targetValue) {
+    const el = document.getElementById('balanceAmount');
+    const duration = 650;
+    const startTime = performance.now();
+    function tick(now) {
+      const progress = Math.min((now - startTime) / duration, 1);
+      const ease = 1 - Math.pow(1 - progress, 3);
+      const current = Math.round(targetValue * ease);
+      el.textContent = formatRupiah(current);
+      if (progress < 1) requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+  }
+
+  window.onReaderPausedTap = function () {
+    playPausedBuzzSfx();
+    document.getElementById('statusBannerText').textContent = 'Saldo Reader sedang OFF — nyalakan dulu';
+  };
+
+  window.onNativeCardScanned = function (data) {
+    if (!readerEnabled) return;
+
+    playCardSuccessSfx();
+
+    const issuer = data.issuerKey || 'jakcard';
+    const themeClass = 'theme-' + issuer;
+
+    const front = document.getElementById('cardFront');
+    const back = document.getElementById('cardBack');
+    front.className = 'card-face ' + themeClass;
+    back.className = 'card-face card-back ' + themeClass;
+
+    // Reset flip & play pop animation
+    isFlipped = false;
+    cardWrapper.style.transform = 'rotateY(0deg)';
+    cardWrapper.classList.remove('card-pop');
+    void cardWrapper.offsetWidth;
+    cardWrapper.classList.add('card-pop');
+
+    // Update Aura
+    document.getElementById('orb1').style.background = ISSUER_AURAS[issuer] || '#38bdf8';
+
+    // Update Card Texts
+    document.getElementById('cardIssuerName').textContent = data.cardName || 'Kartu Terdeteksi';
+    document.getElementById('cardBankName').textContent = data.bankName || 'Uang Elektronik';
+    document.getElementById('cardTechTag').textContent = data.techList || 'ISO-14443';
+    document.getElementById('cardNumberDisplay').textContent = data.cardNumber || '•••• •••• •••• ••••';
+    document.getElementById('cardUidShort').textContent = 'UID: ' + (data.uid || '-');
+    document.getElementById('backUidFull').textContent = data.uid || '-';
+
+    document.getElementById('balanceIssuerPill').textContent = data.cardName || 'Terdeteksi';
+    document.getElementById('statusBannerText').textContent = data.statusNote || 'Kartu berhasil dibaca';
+
+    const balEl = document.getElementById('balanceAmount');
+    const subEl = document.getElementById('balanceSubnote');
+
+    let historyBalText = 'Terdeteksi';
+    if (typeof data.balance === 'number' && data.balance >= 0) {
+      animateBalance(data.balance);
+      subEl.textContent = 'Saldo & nomor kartu berhasil dibaca langsung dari chip.';
+      historyBalText = formatRupiah(data.balance);
+    } else if (data.balanceEncrypted) {
+      balEl.textContent = 'Terenkripsi SAM';
+      subEl.textContent = 'Kartu BCA Flazz terdeteksi otomatis. Saldo dikunci enkripsi SAM BCA.';
+      historyBalText = 'Terenkripsi';
+    } else {
+      balEl.textContent = 'Chip Terbaca';
+      subEl.textContent = data.statusNote || 'Identitas kartu terdeteksi.';
     }
 
-    function toggleSound() {
-      state.soundOn = !state.soundOn;
-      document.getElementById('soundIcon').textContent = state.soundOn ? '🔊' : '🔇';
-      document.getElementById('soundText').textContent = state.soundOn ? 'Suara: ON' : 'Suara: OFF';
-      document.getElementById('soundToggleBtn').classList.toggle('active', state.soundOn);
-      if (state.soundOn) SoundFX.play('tap');
+    // Save to History
+    scanHistory.unshift({
+      cardName: data.cardName,
+      cardNumber: data.cardNumber,
+      balanceText: historyBalText,
+      time: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
+    });
+    scanHistory = scanHistory.slice(0, 5);
+    localStorage.setItem('kue_history', JSON.stringify(scanHistory));
+    renderHistory();
+  };
+
+  function renderHistory() {
+    const sec = document.getElementById('historySection');
+    const list = document.getElementById('historyList');
+    if (!scanHistory.length) {
+      sec.style.display = 'none';
+      return;
     }
+    sec.style.display = 'flex';
+    list.innerHTML = scanHistory.map(item => `
+      <div class="history-item">
+        <div class="hist-left">
+          <span class="hist-name">${item.cardName} <span style="font-weight:400;opacity:0.6;font-size:10.5px;">• ${item.time}</span></span>
+          <span class="hist-num">${item.cardNumber}</span>
+        </div>
+        <span class="hist-bal">${item.balanceText}</span>
+      </div>
+    `).join('');
+  }
 
-    function toggleTheme() {
-      SoundFX.play('tap');
-      const root = document.documentElement;
-      const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-      root.setAttribute('data-theme', next);
+  // --- SIMULATION PREVIEW FOR TESTING 3D & SFX ---
+  function simulateCard(type) {
+    if (!readerEnabled) {
+      playPausedBuzzSfx();
+      document.getElementById('statusBannerText').textContent = 'Nyalakan saklar Saldo Reader terlebih dahulu';
+      return;
     }
-
-    function flipCard() {
-      SoundFX.play('tap');
-      document.getElementById('cardInner').classList.toggle('flipped');
-    }
-
-    function toggleHideBalance() {
-      SoundFX.play('tap');
-      state.hidden = !state.hidden;
-      document.getElementById('hideBalBtn').textContent = state.hidden ? '🙈 Tampilkan' : '👁️ Sembunyikan';
-      renderBalance();
-    }
-
-    function loadPreset(key, btnEl) {
-      SoundFX.play('scan');
-      document.querySelectorAll('.preset-chip').forEach(b => b.classList.remove('active'));
-      if (btnEl) btnEl.classList.add('active');
-
-      const p = PRESETS[key];
-      const front = document.getElementById('cardFront');
-      front.className = 'card-face ' + p.theme;
-      document.getElementById('cardIssuer').textContent = p.name;
-      document.getElementById('cardNumber').textContent = p.num;
-      document.getElementById('cardTech').textContent = p.tech;
-      document.getElementById('uidDisplay').textContent = p.uid;
-      document.getElementById('backUid').textContent = p.uid;
-      document.getElementById('techDisplay').textContent = p.tech;
-      document.getElementById('backNote').textContent = 'Simulasi ' + p.name;
-      state.balance = p.bal;
-      renderBalance();
-    }
-
-    function simulateTx(delta, label) {
-      if (state.balance < 0) return;
-      if (delta < 0 && state.balance + delta < 0) {
-        SoundFX.play('error');
-        return;
-      }
-      state.balance += delta;
-      SoundFX.play(delta >= 0 ? 'topup' : 'tap');
-      state.history.unshift({ title: label, time: 'Baru saja', amount: delta });
-      renderBalance();
-      renderHistory();
-    }
-
-    // Callback langsung dari MainActivity.kt saat kartu KUE fisik ditempel!
-    window.onNativeCardScanned = function(data) {
-      SoundFX.play('scan');
-      const themeMap = {
-        emoney: 'theme-emoney', flazz: 'theme-flazz', brizzi: 'theme-brizzi',
-        tapcash: 'theme-tapcash', kmt: 'theme-kmt', jakcard: 'theme-jakcard'
-      };
-      const front = document.getElementById('cardFront');
-      front.className = 'card-face ' + (themeMap[data.issuerKey] || 'theme-emoney');
-
-      document.getElementById('cardIssuer').textContent = data.cardName;
-      document.getElementById('cardNumber').textContent = data.cardNumber;
-      document.getElementById('cardTech').textContent = data.techList;
-      document.getElementById('uidDisplay').textContent = data.uid;
-      document.getElementById('backUid').textContent = data.uid;
-      document.getElementById('techDisplay').textContent = data.techList;
-      document.getElementById('backNote').textContent = data.statusNote;
-      document.getElementById('scanHeadline').textContent = data.cardName + ' Terbaca!';
-      document.getElementById('scanSubtext').textContent = data.statusNote;
-
-      state.balance = data.balance;
-      renderBalance();
-
-      if (data.balance >= 0) {
-        state.history.unshift({
-          title: 'Scan NFC Fisik (' + data.cardName + ')',
-          time: 'Baru saja',
-          amount: data.balance
-        });
-        renderHistory();
+    const samples = {
+      emoney: {
+        uid: '04:A1:8B:2C:91:40:80',
+        issuerKey: 'emoney',
+        cardName: 'Mandiri e-Money',
+        bankName: 'Bank Mandiri',
+        cardNumber: '6032 9841 2049 8812',
+        balance: 148500,
+        balanceEncrypted: false,
+        techList: 'IsoDep, NfcA',
+        statusNote: 'Simulasi Mandiri e-Money'
+      },
+      flazz: {
+        uid: '04:77:12:EA:50:11:81',
+        issuerKey: 'flazz',
+        cardName: 'BCA Flazz',
+        bankName: 'Bank Central Asia',
+        cardNumber: '0148 9201 4410 3390',
+        balance: -1,
+        balanceEncrypted: true,
+        techList: 'IsoDep, NfcA',
+        statusNote: 'Simulasi BCA Flazz Gen 2'
+      },
+      tapcash: {
+        uid: '04:39:F1:02:88:7C:80',
+        issuerKey: 'tapcash',
+        cardName: 'BNI TapCash',
+        bankName: 'Bank Negara Indonesia',
+        cardNumber: '7546 1029 8841 0092',
+        balance: 82000,
+        balanceEncrypted: false,
+        techList: 'IsoDep, NfcA',
+        statusNote: 'Simulasi BNI TapCash'
+      },
+      brizzi: {
+        uid: '04:62:D4:19:33:5A:80',
+        issuerKey: 'brizzi',
+        cardName: 'BRI Brizzi',
+        bankName: 'Bank Rakyat Indonesia',
+        cardNumber: '6032 9801 7742 5104',
+        balance: 65000,
+        balanceEncrypted: false,
+        techList: 'IsoDep, NfcA',
+        statusNote: 'Simulasi BRI Brizzi'
+      },
+      jakcard: {
+        uid: '04:91:C3:44:12:8E:80',
+        issuerKey: 'jakcard',
+        cardName: 'JakCard Bank DKI',
+        bankName: 'Bank DKI Jakarta',
+        cardNumber: '5198 4402 1903 7721',
+        balance: 45500,
+        balanceEncrypted: false,
+        techList: 'IsoDep, MifareClassic',
+        statusNote: 'Simulasi JakCard Bank DKI'
+      },
+      kmt: {
+        uid: '01:2E:49:8A:11:04:55:90',
+        issuerKey: 'kmt',
+        cardName: 'KMT KAI Commuter',
+        bankName: 'PT Kereta Commuter Indonesia',
+        cardNumber: '012E 498A 1104 5590',
+        balance: 37000,
+        balanceEncrypted: false,
+        techList: 'NfcF (FeliCa)',
+        statusNote: 'Simulasi KMT KAI Commuter'
       }
     };
-
-    // Cek status bridge Native Android saat halaman dimuat
-    window.addEventListener('DOMContentLoaded', () => {
-      renderBalance();
-      renderHistory();
-      if (window.AndroidNFC) {
-        const enabled = window.AndroidNFC.isNfcEnabled();
-        document.getElementById('nfcModeLabel').textContent = enabled ? 'Hardware NFC Aktif' : 'NFC HP Mati';
-      } else {
-        document.getElementById('nfcModeLabel').textContent = 'Preview Web (Build ke APK untuk NFC Fisik)';
-      }
-    });
-  </script>
+    window.onNativeCardScanned(samples[type]);
+  }
+</script>
 </body>
 </html>
