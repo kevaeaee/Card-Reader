@@ -3,6 +3,7 @@ package com.kue.nfcreader
 import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.Intent
+import android.graphics.Color
 import android.nfc.NfcAdapter
 import android.nfc.Tag
 import android.nfc.tech.IsoDep
@@ -15,13 +16,16 @@ import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import org.json.JSONObject
 
 class MainActivity : AppCompatActivity() {
 
+    private lateinit var rootContainer: FrameLayout
     private lateinit var webView: WebView
     private var nfcAdapter: NfcAdapter? = null
     private var pendingIntent: PendingIntent? = null
@@ -43,14 +47,29 @@ class MainActivity : AppCompatActivity() {
             addJavascriptInterface(NativeNfcBridge(), "AndroidNFC")
         }
 
-        // Mencegah tampilan bertabrakan dengan status bar & kamera depan
-        ViewCompat.setOnApplyWindowInsetsListener(webView) { view, windowInsets ->
-            val insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
-            view.setPadding(insets.left, insets.top, insets.right, insets.bottom)
-            WindowInsetsCompat.CONSUMED
+        // Bungkus WebView dalam FrameLayout agar aman dari status bar & kamera depan
+        rootContainer = FrameLayout(this).apply {
+            setBackgroundColor(Color.parseColor("#070b14"))
+            addView(
+                webView,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                )
+            )
         }
 
-        setContentView(webView)
+        ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { view, windowInsets ->
+            val insets = windowInsets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            view.setPadding(insets.left, insets.top, insets.right, insets.bottom)
+            windowInsets
+        }
+
+        WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = false
+
+        setContentView(rootContainer)
         webView.loadUrl("file:///android_asset/index.html")
 
         nfcAdapter = NfcAdapter.getDefaultAdapter(this)
@@ -122,7 +141,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // Mengirim APDU dan otomatis menangani SW1 = 61 (GET RESPONSE) serta SW1 = 6C (Wrong Le)
     private fun transceiveIso(isoDep: IsoDep, apduHex: String): ByteArray {
         val cmd = hexToBytes(apduHex)
         var res = isoDep.transceive(cmd)
@@ -153,8 +171,8 @@ class MainActivity : AppCompatActivity() {
         var cardNumber = formatUidAsCardNumber(uidCompact)
         var balance: Long = -1L
         var balanceEncrypted = false
+        var lockLabel = "Terenkripsi SAM"
         var statusNote = "Chip NFC terdeteksi"
-        var debugInfo = ""
 
         val isoDep = IsoDep.get(tag)
         val nfcF = NfcF.get(tag)
@@ -176,7 +194,6 @@ class MainActivity : AppCompatActivity() {
                     bankName = "Bank Mandiri"
                     statusNote = "Mandiri e-Money Terverifikasi"
 
-                    // Baca Nomor Kartu (16 digit BCD)
                     val infoRes = transceiveIso(isoDep, "00B2010C3F")
                     if (isIsoSuccess(infoRes) && infoRes.size >= 10) {
                         val rawNum = bytesToHex(infoRes.copyOfRange(0, 8))
@@ -185,7 +202,6 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
 
-                    // Baca Saldo (4 byte Little-Endian)
                     var balRes = transceiveIso(isoDep, "00B300003F")
                     if (!isIsoSuccess(balRes)) {
                         balRes = transceiveIso(isoDep, "00B3000004")
@@ -194,7 +210,7 @@ class MainActivity : AppCompatActivity() {
                         balance = parseLittleEndian(balRes, 0, 4)
                     }
                 } else {
-                    // 2. BNI TAPCASH (AID: A000424E49100001 atau A000424E49999999)
+                    // 2. BNI TAPCASH
                     var resTapCash = transceiveIso(isoDep, "00A4040008A000424E49100001")
                     if (!isIsoSuccess(resTapCash)) {
                         resTapCash = transceiveIso(isoDep, "00A4040008A000424E49999999")
@@ -216,7 +232,7 @@ class MainActivity : AppCompatActivity() {
                             }
                         }
                     } else {
-                        // 3. BRI BRIZZI (DESFire App 010000 atau ISO AID BRI)
+                        // 3. BRI BRIZZI
                         val resBrizziDesfire = isoDep.transceive(hexToBytes("905A00000301000000"))
                         val resBrizziIso = if (!isDesfireSuccess(resBrizziDesfire)) {
                             transceiveIso(isoDep, "00A4040008A000425249100001")
@@ -262,7 +278,6 @@ class MainActivity : AppCompatActivity() {
                                 cardName = "BCA Flazz"
                                 bankName = "Bank Central Asia"
 
-                                // Coba baca record publik (Flazz Gen 1)
                                 val rec1 = transceiveIso(isoDep, "00B2010400")
                                 val rec2 = transceiveIso(isoDep, "00B0000010")
                                 if (isIsoSuccess(rec1) && rec1.size >= 14) {
@@ -277,10 +292,11 @@ class MainActivity : AppCompatActivity() {
                                     statusNote = "BCA Flazz Terverifikasi"
                                 } else {
                                     balanceEncrypted = true
-                                    statusNote = "BCA Flazz Gen 2 (Saldo terenkripsi SAM BCA)"
+                                    lockLabel = "Terenkripsi SAM BCA"
+                                    statusNote = "Kartu BCA Flazz terdeteksi otomatis. Saldo dikunci enkripsi SAM BCA."
                                 }
                             } else {
-                                // 5. JAKCARD BANK DKI (DESFire App 100000 / 200000 atau ISO AID DKI)
+                                // 5. JAKCARD BANK DKI (ATR 00D1 / AID DKI)
                                 var resJakDesfire = isoDep.transceive(hexToBytes("905A00000310000000"))
                                 if (!isDesfireSuccess(resJakDesfire)) {
                                     resJakDesfire = isoDep.transceive(hexToBytes("905A00000320000000"))
@@ -294,31 +310,33 @@ class MainActivity : AppCompatActivity() {
                                     resJakIso = transceiveIso(isoDep, "00A4040007A0000006140402")
                                 }
 
-                                if (isDesfireSuccess(resJakDesfire) || isIsoSuccess(resJakIso)) {
+                                val isDkiAtr = atrCombined.contains("00D1") || atrCombined.contains("444B49")
+
+                                if (isDesfireSuccess(resJakDesfire) || isIsoSuccess(resJakIso) || isDkiAtr) {
                                     issuerKey = "jakcard"
                                     cardName = "JakCard Bank DKI"
                                     bankName = "Bank DKI Jakarta"
-                                    statusNote = "JakCard Terverifikasi"
 
                                     if (isDesfireSuccess(resJakDesfire)) {
                                         val valRes = isoDep.transceive(hexToBytes("906C0000010100"))
                                         if (isDesfireSuccess(valRes) && valRes.size >= 6) {
                                             balance = parseLittleEndian(valRes, 0, 4)
+                                            statusNote = "JakCard Bank DKI Terverifikasi"
                                         }
                                     }
-                                } else {
-                                    // Cek Daftar Aplikasi DESFire (GetApplicationIDs) & Historical Bytes
-                                    val appIdsRes = isoDep.transceive(hexToBytes("906A000000"))
-                                    val appIdsHex = if (isDesfireSuccess(appIdsRes) && appIdsRes.size > 2) {
-                                        bytesToHex(appIdsRes.copyOfRange(0, appIdsRes.size - 2))
-                                    } else {
-                                        ""
+
+                                    if (balance < 0) {
+                                        balanceEncrypted = true
+                                        lockLabel = "Terenkripsi Bank DKI"
+                                        statusNote = "JakCard Bank DKI terdeteksi. Saldo dikunci enkripsi MIFARE/SAM Bank DKI."
                                     }
-                                    debugInfo = "ATR:${histHex.ifEmpty { "-" }} | APPS:${appIdsHex.ifEmpty { "-" }}"
+                                } else {
                                     issuerKey = "jakcard"
-                                    cardName = "JakCard / Smartcard"
+                                    cardName = "Kartu Smartcard"
                                     bankName = "ISO-14443-4 Chip"
-                                    statusNote = "Chip terdeteksi ($debugInfo)"
+                                    balanceEncrypted = true
+                                    lockLabel = "Chip Terkunci"
+                                    statusNote = "Chip terdeteksi, namun data saldo dilindungi kunci internal penerbit."
                                 }
                             }
                         }
@@ -326,16 +344,16 @@ class MainActivity : AppCompatActivity() {
                 }
                 isoDep.close()
             } catch (e: Exception) {
-                statusNote = "Koneksi terputus — tahan kartu 1 detik di NFC"
+                statusNote = "Koneksi terputus — tahan kartu 1 detik di sensor NFC"
             }
 
-            // Jika kartu memiliki MIFARE Classic (seperti JakCard generasi lama/hybrid) & saldo belum terbaca
-            if (balance < 0 && !balanceEncrypted && MifareClassic.get(tag) != null) {
+            if (balance < 0 && MifareClassic.get(tag) != null) {
                 val mfcBal = tryReadMifareValueBlock(tag)
                 if (mfcBal >= 0) {
                     balance = mfcBal
+                    balanceEncrypted = false
                     cardName = "JakCard Bank DKI"
-                    bankName = "Bank DKI (MIFARE)"
+                    bankName = "Bank DKI Jakarta"
                     statusNote = "Saldo JakCard terbaca dari sektor kartu"
                 }
             }
@@ -375,13 +393,15 @@ class MainActivity : AppCompatActivity() {
         } else if (MifareClassic.get(tag) != null) {
             issuerKey = "jakcard"
             cardName = "JakCard Bank DKI"
-            bankName = "MIFARE Classic"
+            bankName = "Bank DKI Jakarta"
             val mfcBal = tryReadMifareValueBlock(tag)
             if (mfcBal >= 0) {
                 balance = mfcBal
                 statusNote = "JakCard Terverifikasi"
             } else {
-                statusNote = "Sektor MIFARE terkunci kunci bank"
+                balanceEncrypted = true
+                lockLabel = "Terenkripsi Bank DKI"
+                statusNote = "JakCard Bank DKI terdeteksi. Sektor saldo dikunci kunci bank."
             }
         }
 
@@ -393,6 +413,7 @@ class MainActivity : AppCompatActivity() {
             put("cardNumber", cardNumber)
             put("balance", balance)
             put("balanceEncrypted", balanceEncrypted)
+            put("lockLabel", lockLabel)
             put("techList", shortTechLabel.ifEmpty { "NFC" })
             put("statusNote", statusNote)
         }
@@ -524,5 +545,16 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun isBalanceReaderEnabled(): Boolean = balanceReaderEnabled
+
+        @JavascriptInterface
+        fun setLightTheme(isLight: Boolean) {
+            runOnUiThread {
+                rootContainer.setBackgroundColor(
+                    Color.parseColor(if (isLight) "#eef2f9" else "#070b14")
+                )
+                WindowInsetsControllerCompat(window, window.decorView)
+                    .isAppearanceLightStatusBars = isLight
+            }
+        }
     }
 }
