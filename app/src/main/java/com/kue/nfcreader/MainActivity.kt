@@ -84,7 +84,7 @@ class MainActivity : AppCompatActivity() {
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
             )
             view.setPadding(insets.left, insets.top, insets.right, insets.bottom)
-            WindowInsetsCompat.CONSUMED
+            windowInsets
         }
         ViewCompat.requestApplyInsets(rootContainer)
 
@@ -182,10 +182,13 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun extractCardNumberFromBytes(data: ByteArray): String {
-        val hex = bytesToHex(data)
+    private fun extractCardNumberFromHex(hex: String): String {
         val match = Regex("(9902|5198|6032|7546|0148|5050|6274)\\d{12}").find(hex)
         return match?.value?.chunked(4)?.joinToString(" ") ?: ""
+    }
+
+    private fun extractCardNumberFromBytes(data: ByteArray): String {
+        return extractCardNumberFromHex(bytesToHex(data))
     }
 
     private fun extractTlvAids(data: ByteArray, found: LinkedHashSet<String>): Int {
@@ -219,7 +222,7 @@ class MainActivity : AppCompatActivity() {
     private fun discoverAllAppletAids(isoDep: IsoDep): List<String> {
         val found = LinkedHashSet<String>()
 
-        // 1. Cek PPSE & PSE (dengan dan tanpa Le=00) + baca record jika ada SFI Tag 88
+        // 1. PPSE & PSE + Record SFI Tag 88
         val dirCmds = listOf(
             "00A404000E325041592E5359532E444446303100",
             "00A404000E325041592E5359532E4444463031",
@@ -232,7 +235,7 @@ class MainActivity : AppCompatActivity() {
                 val sfi = extractTlvAids(res.copyOfRange(0, res.size - 2), found)
                 if (sfi in 1..30) {
                     val p2 = "%02X".format((sfi shl 3) or 4)
-                    for (rec in 1..6) {
+                    for (rec in 1..8) {
                         val recRes = transceiveIso(isoDep, "00B2%02X${p2}00".format(rec))
                         if (!isIsoSuccess(recRes)) break
                         if (recRes.size > 4) {
@@ -243,7 +246,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // 2. Cek EF.DIR (3F00 -> 2F00) standar ISO 7816-4
+        // 2. EF.DIR (3F00 -> 2F00)
         if (isIsoSuccess(transceiveIso(isoDep, "00A40000023F00"))) {
             if (isIsoSuccess(transceiveIso(isoDep, "00A40000022F00")) ||
                 isIsoSuccess(transceiveIso(isoDep, "00A4020C022F00"))
@@ -258,13 +261,16 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // 3. Enumerasi Applet via SELECT First (P2=00) + Next Occurrence (P2=02)
-        val prefixes = listOf("", "A0", "D3", "F0", "44", "4A", "00", "A000000614", "A000000003")
+        // 3. Partial RID & Prefix Enumeration (P2=00 First + P2=02 Next)
+        val prefixes = listOf(
+            "A000444B49", "D360", "A000000614", "A000000003", "A000000004",
+            "A000000333", "444B49", "4A414B", "F0444B49", "00000000", "A0", "D3", "F0"
+        )
         for (pref in prefixes) {
             val lc = "%02X".format(pref.length / 2)
             var res = transceiveIso(isoDep, "00A40400$lc$pref")
             var guard = 0
-            while (isIsoSuccess(res) && guard < 10) {
+            while (isIsoSuccess(res) && guard < 12) {
                 if (res.size > 4) {
                     extractTlvAids(res.copyOfRange(0, res.size - 2), found)
                 }
@@ -276,6 +282,70 @@ class MainActivity : AppCompatActivity() {
         return found.toList()
     }
 
+    private fun tryDynamicDesfireRead(isoDep: IsoDep): Pair<Long, String> {
+        var foundNum = ""
+        val appsRes = transceiveIso(isoDep, "906A000000")
+        if (!isDesfireSuccess(appsRes) && !isDesfireMoreFrames(appsRes)) {
+            return Pair(-1L, "")
+        }
+
+        val appIds = mutableListOf<String>()
+        fun collectApps(raw: ByteArray) {
+            if (raw.size < 2) return
+            val body = raw.copyOfRange(0, raw.size - 2)
+            var idx = 0
+            while (idx + 3 <= body.size) {
+                appIds.add(bytesToHex(body.copyOfRange(idx, idx + 3)))
+                idx += 3
+            }
+        }
+
+        collectApps(appsRes)
+        var frameRes = appsRes
+        while (isDesfireMoreFrames(frameRes)) {
+            frameRes = transceiveIso(isoDep, "90AF000000")
+            collectApps(frameRes)
+        }
+
+        for (appHex in appIds) {
+            if (appHex == "000000") continue
+            val selRes = transceiveIso(isoDep, "905A000003${appHex}00")
+            if (!isDesfireSuccess(selRes)) continue
+
+            val filesRes = transceiveIso(isoDep, "906F000000")
+            val fileIds = if (isDesfireSuccess(filesRes) && filesRes.size > 2) {
+                filesRes.copyOfRange(0, filesRes.size - 2).map { "%02X".format(it) }
+            } else {
+                listOf("00", "01", "02", "03", "04")
+            }
+
+            // Baca nomor kartu dari standard file jika ada
+            for (fid in fileIds) {
+                val dataRes = transceiveIso(isoDep, "90BD000007${fid}00000018000000")
+                if (isDesfireSuccess(dataRes) && dataRes.size >= 10) {
+                    val num = extractCardNumberFromBytes(dataRes.copyOfRange(0, dataRes.size - 2))
+                    if (num.isNotEmpty()) {
+                        foundNum = num
+                        break
+                    }
+                }
+            }
+
+            // Coba baca Value File (GetValue 90 6C) pada semua file
+            for (fid in fileIds) {
+                val valRes = transceiveIso(isoDep, "906C000001${fid}00")
+                if (isDesfireSuccess(valRes) && valRes.size >= 6) {
+                    val balLe = parseLittleEndian(valRes, 0, 4)
+                    val balBe = parseBigEndian(valRes, 0, 4)
+                    if (balLe in 0..20_000_000L) return Pair(balLe, foundNum)
+                    if (balBe in 0..20_000_000L) return Pair(balBe, foundNum)
+                }
+            }
+        }
+
+        return Pair(-1L, foundNum)
+    }
+
     private fun parseBcdAmount(body: ByteArray, startIdx: Int): Long {
         if (startIdx + 6 > body.size) return -1L
         val bcdStr = bytesToHex(body.copyOfRange(startIdx, startIdx + 6))
@@ -285,20 +355,13 @@ class MainActivity : AppCompatActivity() {
         return if (rupiah in 0..20_000_000L) rupiah else -1L
     }
 
-    private fun tryReadAppletBalance(isoDep: IsoDep): Pair<Long, String> {
+    private fun tryReadPurseCommands(isoDep: IsoDep): Pair<Long, String> {
         var detectedCardNum = ""
 
-        // Aktifkan sesi EMV/NSICCS via GET PROCESSING OPTIONS (GPO) jika didukung applet
-        val gpoRes = transceiveIso(isoDep, "80A8000002830000")
-        if (isIsoSuccess(gpoRes) && gpoRes.size > 4) {
-            val num = extractCardNumberFromBytes(gpoRes.copyOfRange(0, gpoRes.size - 2))
-            if (num.isNotEmpty()) detectedCardNum = num
-        }
-
-        // 1. Baca nomor kartu 16-digit dari SFI / Record umum
+        // 1. SFI Binary & Record untuk nomor kartu
         val infoCmds = listOf(
-            "00B0950000", "00B0960000", "00B0810000", "00B0820000",
-            "00B2010C3F", "00B2010C00", "00B2010400", "00B2011400", "00B2020C00", "00B0000014"
+            "00B0950000", "00B0960000", "00B0810000", "00B0820000", "00B0830000",
+            "00B2010C3F", "00B2010C00", "00B2010400", "00B2011400", "00B2020C00", "00B0000018"
         )
         for (cmd in infoCmds) {
             val res = transceiveIso(isoDep, cmd)
@@ -311,8 +374,8 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // 2. Mandiri / NSICCS Read Balance (00 B3 00 00) -> 4-byte Little-Endian
-        for (cmd in listOf("00B300003F", "00B3000004", "00B3000000")) {
+        // 2. Read Balance (00 B3 00 00) -> 4-byte Little-Endian
+        for (cmd in listOf("00B300003F", "00B3000004", "00B3000000", "00B3010000")) {
             val res = transceiveIso(isoDep, cmd)
             if (isIsoSuccess(res) && res.size >= 6) {
                 val bal = parseLittleEndian(res, 0, 4)
@@ -320,7 +383,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // 3. PBOC / ISO e-Purse GET BALANCE (80 5C) -> 4-byte Big-Endian
+        // 3. PBOC / ISO e-Purse Get Balance (80 5C) -> 4-byte Big-Endian
         for (cmd in listOf("805C000204", "805C000104", "805C000200", "805C000100", "805C000004")) {
             val res = transceiveIso(isoDep, cmd)
             if (isIsoSuccess(res) && res.size >= 6) {
@@ -329,9 +392,23 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // 4. EMV / NSICCS Offline Balance & Accumulator (9F79, 9F50)
-        val tagCmds = listOf("80CA9F7900", "80CA9F7909", "00CA9F7900", "80CA9F5000", "00CA9F5000")
-        for (cmd in tagCmds) {
+        // 4. Purse Inquiry (90 32 / 80 32 / 80 30)
+        for (cmd in listOf("9032030000", "8032030000", "8032000000", "8030000000")) {
+            val res = transceiveIso(isoDep, cmd)
+            if ((isIsoSuccess(res) || isDesfireSuccess(res)) && res.size >= 6) {
+                val balBe = parseBigEndian(res, 0, 4)
+                val balLe = parseLittleEndian(res, 0, 4)
+                if (res.size >= 18 && detectedCardNum.isEmpty()) {
+                    val num = extractCardNumberFromBytes(res.copyOfRange(8, 16))
+                    if (num.isNotEmpty()) detectedCardNum = num
+                }
+                if (balBe in 0..20_000_000L) return Pair(balBe, detectedCardNum)
+                if (balLe in 0..20_000_000L) return Pair(balLe, detectedCardNum)
+            }
+        }
+
+        // 5. EMV / NSICCS Get Data (9F79 & 9F50)
+        for (cmd in listOf("80CA9F7900", "80CA9F7909", "00CA9F7900", "80CA9F5000", "00CA9F5000")) {
             val res = transceiveIso(isoDep, cmd)
             if (isIsoSuccess(res) && res.size >= 8) {
                 val body = res.copyOfRange(0, res.size - 2)
@@ -341,21 +418,8 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // 5. TapCash Get Balance (90 32 03 00 00)
-        val tcRes = transceiveIso(isoDep, "9032030000")
-        if ((isIsoSuccess(tcRes) || isDesfireSuccess(tcRes)) && tcRes.size >= 6) {
-            val bal = parseBigEndian(tcRes, 0, 4)
-            if (bal in 0..20_000_000L) {
-                if (tcRes.size >= 18) {
-                    val num = extractCardNumberFromBytes(tcRes.copyOfRange(8, 16))
-                    if (num.isNotEmpty()) detectedCardNum = num
-                }
-                return Pair(bal, detectedCardNum)
-            }
-        }
-
-        // 6. Pindai Record SFI 1..5 untuk menemukan saldo / nomor kartu
-        for (sfi in 1..5) {
+        // 6. Pindai Record SFI 1..8
+        for (sfi in 1..8) {
             val p2 = "%02X".format((sfi shl 3) or 4)
             for (rec in 1..4) {
                 val res = transceiveIso(isoDep, "00B2%02X${p2}00".format(rec))
@@ -366,7 +430,6 @@ class MainActivity : AppCompatActivity() {
                         val num = extractCardNumberFromBytes(body)
                         if (num.isNotEmpty()) detectedCardNum = num
                     }
-                    // Cari Tag 9F79 atau 9F50 di dalam record
                     for (idx in 0 until body.size - 8) {
                         val b0 = body[idx].toInt() and 0xFF
                         val b1 = body[idx + 1].toInt() and 0xFF
@@ -388,6 +451,21 @@ class MainActivity : AppCompatActivity() {
         return Pair(-1L, detectedCardNum)
     }
 
+    private fun tryReadAppletWithGpo(isoDep: IsoDep): Pair<Long, String> {
+        val firstPass = tryReadPurseCommands(isoDep)
+        if (firstPass.first >= 0) return firstPass
+
+        var cardNum = firstPass.second
+        val gpoRes = transceiveIso(isoDep, "80A8000002830000")
+        if (isIsoSuccess(gpoRes) && gpoRes.size > 4 && cardNum.isEmpty()) {
+            cardNum = extractCardNumberFromBytes(gpoRes.copyOfRange(0, gpoRes.size - 2))
+        }
+
+        val secondPass = tryReadPurseCommands(isoDep)
+        val finalNum = if (secondPass.second.isNotEmpty()) secondPass.second else cardNum
+        return Pair(secondPass.first, finalNum)
+    }
+
     private fun processCardTag(tag: Tag) {
         val uidHex = tag.id.joinToString(":") { "%02X".format(it) }
         val uidCompact = tag.id.joinToString("") { "%02X".format(it) }
@@ -402,13 +480,11 @@ class MainActivity : AppCompatActivity() {
         var balanceEncrypted = false
         var lockLabel = "Terenkripsi Bank"
         var statusNote = "Chip NFC terdeteksi"
-        var foundAppletsSummary = ""
+        var diagInfo = ""
 
         if (MifareClassic.get(tag) != null) {
             val mfcResult = tryReadMifareData(tag)
-            if (mfcResult.second.isNotEmpty()) {
-                cardNumber = mfcResult.second
-            }
+            if (mfcResult.second.isNotEmpty()) cardNumber = mfcResult.second
             if (mfcResult.first >= 0) {
                 balance = mfcResult.first
                 issuerKey = "jakcard"
@@ -429,6 +505,10 @@ class MainActivity : AppCompatActivity() {
                 val histHex = isoDep.historicalBytes?.let { bytesToHex(it) } ?: ""
                 val hiLayerHex = isoDep.hiLayerResponse?.let { bytesToHex(it) } ?: ""
                 val atrCombined = histHex + hiLayerHex
+                diagInfo = atrCombined.take(16)
+
+                val numFromAtr = extractCardNumberFromHex(atrCombined)
+                if (numFromAtr.isNotEmpty()) cardNumber = numFromAtr
 
                 if (atrCombined.contains("9902") || atrCombined.contains("00D1") || atrCombined.contains("444B49")) {
                     issuerKey = "jakcard"
@@ -440,7 +520,27 @@ class MainActivity : AppCompatActivity() {
                     bankName = "Bank Central Asia"
                 }
 
-                // 1. MANDIRI e-MONEY (AID: 0000000000000001)
+                // LANGKAH 1: Direct Probe SEBELUM mengirim SELECT apa pun
+                if (balance < 0) {
+                    val direct = tryReadPurseCommands(isoDep)
+                    if (direct.second.isNotEmpty()) cardNumber = direct.second
+                    if (direct.first >= 0) {
+                        balance = direct.first
+                        statusNote = "$cardName Terverifikasi"
+                    }
+                }
+
+                // LANGKAH 2: Dynamic DESFire App & File Discovery (90 6A)
+                if (balance < 0) {
+                    val desfireRes = tryDynamicDesfireRead(isoDep)
+                    if (desfireRes.second.isNotEmpty()) cardNumber = desfireRes.second
+                    if (desfireRes.first >= 0) {
+                        balance = desfireRes.first
+                        statusNote = "$cardName Terverifikasi"
+                    }
+                }
+
+                // LANGKAH 3: MANDIRI e-MONEY
                 if (balance < 0) {
                     val resEmoney = transceiveIso(isoDep, "00A40400080000000000000001")
                     if (isIsoSuccess(resEmoney)) {
@@ -470,7 +570,7 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
 
-                // 2. BNI TAPCASH
+                // LANGKAH 4: BNI TAPCASH
                 if (balance < 0) {
                     val tapCashSelects = listOf(
                         "00A4040008A000424E49100001",
@@ -498,7 +598,7 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
 
-                // 3. BRI BRIZZI
+                // LANGKAH 5: BRI BRIZZI
                 if (balance < 0 && issuerKey != "tapcash") {
                     for (appHex in listOf("010000", "000001")) {
                         val res = transceiveIso(isoDep, "905A000003${appHex}00")
@@ -525,32 +625,24 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
 
-                // 4. ENUMERASI SELURUH APPLET (P2=00/02 + EF.DIR + PPSE) & EKSTRAKSI SALDO
+                // LANGKAH 6: Enumerasi Applet (Partial RID P2=00/02 + EF.DIR + PPSE + Known AIDs)
                 if (balance < 0) {
                     val discoveredAids = discoverAllAppletAids(isoDep)
                     val knownAids = listOf(
-                        "A0000006140401",
-                        "A0000006140402",
-                        "A0000006140403",
-                        "A0000006140101",
-                        "A00000000386980701",
-                        "A00000000386980702",
-                        "A000444B49100001",
-                        "A000444B49010001",
-                        "4A414B43415244",
-                        "444B494A414B",
-                        "D3600000010000",
-                        "D3600000010001",
-                        "D36001110001",
-                        "F0444B4901",
-                        "F04A414B01",
-                        "A0000000180F0000018001",
-                        "A000000018434001000001",
+                        "A000444B49100001", "A000444B49000001", "A000444B49010001",
+                        "A000444B490001", "A000444B491001", "A000444B49200001",
+                        "D3600000010000", "D3600000020000", "D3600000030000",
+                        "D3600000100000", "D3600000110000", "D3600000D10001",
+                        "A0000006140401", "A0000006140402", "A0000006140403",
+                        "A0000006140101", "A0000006140201", "A0000006140301",
+                        "A00000000386980701", "A00000000386980702", "A00000000386980703",
+                        "4A414B43415244", "444B494A414B", "F0444B4901", "F04A414B01",
+                        "A0000000180F0000018001", "A000000018434001000001",
                         "A000425249100001"
                     )
 
                     val allAids = (discoveredAids + knownAids).distinct()
-                    val activeAids = mutableListOf<String>()
+                    val matchedAids = mutableListOf<String>()
 
                     for (aid in allAids) {
                         val lc = "%02X".format(aid.length / 2)
@@ -559,7 +651,7 @@ class MainActivity : AppCompatActivity() {
                             selRes = transceiveIso(isoDep, "00A4040C$lc$aid")
                         }
                         if (isIsoSuccess(selRes)) {
-                            activeAids.add(aid)
+                            matchedAids.add(aid)
                             if (aid.startsWith("A000000018")) {
                                 issuerKey = "flazz"
                                 cardName = "BCA Flazz"
@@ -570,7 +662,7 @@ class MainActivity : AppCompatActivity() {
                                 bankName = "Bank Rakyat Indonesia"
                             }
 
-                            val appletRead = tryReadAppletBalance(isoDep)
+                            val appletRead = tryReadAppletWithGpo(isoDep)
                             if (appletRead.second.isNotEmpty()) cardNumber = appletRead.second
                             if (appletRead.first >= 0) {
                                 balance = appletRead.first
@@ -580,29 +672,29 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
 
-                    if (activeAids.isNotEmpty()) {
-                        foundAppletsSummary = activeAids.joinToString(", ")
+                    if (matchedAids.isNotEmpty()) {
+                        diagInfo = "AID:${matchedAids.joinToString(",")}"
                     }
                 }
 
-                // 5. File-ID Tree (3F00 -> DF)
+                // LANGKAH 7: File-ID Tree (3F00 -> DF)
                 if (balance < 0) {
                     val mfCmds = listOf("00A40000023F00", "00A4000C023F00")
                     for (mfCmd in mfCmds) {
                         if (isIsoSuccess(transceiveIso(isoDep, mfCmd))) {
-                            val rootRead = tryReadAppletBalance(isoDep)
+                            val rootRead = tryReadAppletWithGpo(isoDep)
                             if (rootRead.second.isNotEmpty()) cardNumber = rootRead.second
                             if (rootRead.first >= 0) {
                                 balance = rootRead.first
                                 statusNote = "$cardName Terverifikasi"
                                 break
                             }
-                            for (df in listOf("1001", "3F01", "DF01", "2001", "1000", "0001", "D101", "00D1")) {
+                            for (df in listOf("1001", "1002", "3F01", "DF01", "2001", "2002", "1000", "0001", "0002", "D101", "00D1")) {
                                 transceiveIso(isoDep, mfCmd)
                                 if (isIsoSuccess(transceiveIso(isoDep, "00A4000002$df")) ||
                                     isIsoSuccess(transceiveIso(isoDep, "00A4000C02$df"))
                                 ) {
-                                    val dfRead = tryReadAppletBalance(isoDep)
+                                    val dfRead = tryReadAppletWithGpo(isoDep)
                                     if (dfRead.second.isNotEmpty()) cardNumber = dfRead.second
                                     if (dfRead.first >= 0) {
                                         balance = dfRead.first
@@ -624,9 +716,9 @@ class MainActivity : AppCompatActivity() {
 
             if (balance < 0) {
                 balanceEncrypted = true
-                lockLabel = if (issuerKey == "flazz") "Terenkripsi SAM BCA" else "Terenkripsi Bank DKI"
-                val detail = if (foundAppletsSummary.isNotEmpty()) "Applet: $foundAppletsSummary" else "SAM Terkunci"
-                statusNote = "$cardName terdeteksi ($detail). Saldo dilindungi kunci enkripsi penerbit."
+                lockLabel = if (issuerKey == "flazz") "Terenkripsi SAM BCA" else "Terenkripsi SAM DKI"
+                val tagInfo = if (diagInfo.isNotEmpty()) " • $diagInfo" else ""
+                statusNote = "$cardName dikunci SAM fisik penerbit$tagInfo"
             }
         } else if (nfcF != null) {
             issuerKey = "kmt"
@@ -686,8 +778,8 @@ class MainActivity : AppCompatActivity() {
             cardName = "JakCard Bank DKI"
             bankName = "Bank DKI Jakarta"
             balanceEncrypted = true
-            lockLabel = "Terenkripsi Bank DKI"
-            statusNote = "JakCard Bank DKI terdeteksi. Sektor saldo dikunci kunci bank."
+            lockLabel = "Terenkripsi SAM DKI"
+            statusNote = "JakCard Bank DKI dikunci SAM fisik penerbit."
         }
 
         val payload = JSONObject().apply {
@@ -812,6 +904,13 @@ class MainActivity : AppCompatActivity() {
         val sw1 = response[response.size - 2].toInt() and 0xFF
         val sw2 = response[response.size - 1].toInt() and 0xFF
         return sw1 == 0x91 && sw2 == 0x00
+    }
+
+    private fun isDesfireMoreFrames(response: ByteArray): Boolean {
+        if (response.size < 2) return false
+        val sw1 = response[response.size - 2].toInt() and 0xFF
+        val sw2 = response[response.size - 1].toInt() and 0xFF
+        return sw1 == 0x91 && sw2 == 0xAF
     }
 
     private fun parseLittleEndian(data: ByteArray, offset: Int, len: Int): Long {
