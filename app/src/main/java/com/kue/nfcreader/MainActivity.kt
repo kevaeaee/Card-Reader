@@ -11,6 +11,7 @@ import android.nfc.tech.MifareClassic
 import android.nfc.tech.NfcF
 import android.os.Build
 import android.os.Bundle
+import android.speech.tts.TextToSpeech
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebSettings
@@ -23,6 +24,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import org.json.JSONObject
+import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
 
@@ -31,14 +33,28 @@ class MainActivity : AppCompatActivity() {
     private var nfcAdapter: NfcAdapter? = null
     private var pendingIntent: PendingIntent? = null
 
+    private var tts: TextToSpeech? = null
     @Volatile
-    private var balanceReaderEnabled: Boolean = true
+    private var ttsReady: Boolean = false
+    @Volatile
+    private var voiceReaderEnabled: Boolean = true
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         WindowCompat.setDecorFitsSystemWindows(window, false)
+
+        tts = TextToSpeech(this) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                val res = tts?.setLanguage(Locale("id", "ID"))
+                if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
+                    tts?.setLanguage(Locale.getDefault())
+                }
+                tts?.setSpeechRate(1.02f)
+                ttsReady = true
+            }
+        }
 
         webView = WebView(this).apply {
             settings.javaScriptEnabled = true
@@ -101,10 +117,19 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onDestroy() {
+        try {
+            tts?.stop()
+            tts?.shutdown()
+        } catch (_: Exception) {
+        }
+        super.onDestroy()
+    }
+
     private fun updateForegroundDispatch() {
         val adapter = nfcAdapter ?: return
         try {
-            if (balanceReaderEnabled && adapter.isEnabled) {
+            if (adapter.isEnabled) {
                 adapter.enableForegroundDispatch(this, pendingIntent, null, null)
             } else {
                 adapter.disableForegroundDispatch(this)
@@ -125,16 +150,6 @@ class MainActivity : AppCompatActivity() {
             NfcAdapter.ACTION_TAG_DISCOVERED == action ||
             NfcAdapter.ACTION_NDEF_DISCOVERED == action
         ) {
-            if (!balanceReaderEnabled) {
-                runOnUiThread {
-                    webView.evaluateJavascript(
-                        "window.onReaderPausedTap && window.onReaderPausedTap();",
-                        null
-                    )
-                }
-                return
-            }
-
             val tag: Tag? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 intent.getParcelableExtra(NfcAdapter.EXTRA_TAG, Tag::class.java)
             } else {
@@ -213,7 +228,6 @@ class MainActivity : AppCompatActivity() {
     private fun tryReadGenericIsoBalance(isoDep: IsoDep): Pair<Long, String> {
         var detectedCardNum = ""
 
-        // Baca file informasi publik kartu (SFI 0x15 -> 0x95, SFI 0x16 -> 0x96, dan Record)
         val infoCmds = listOf(
             "00B0950000", "00B0960000", "00B0810000", "00B0820000",
             "00B2010C3F", "00B2010C00", "00B2010400", "00B2011400", "00B0000014"
@@ -229,7 +243,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // 1. PBOC / ISO e-Purse GET BALANCE (80 5C) -> 4-byte Big-Endian
         for (cmd in listOf("805C000204", "805C000104", "805C000200", "805C000100", "805C000004")) {
             val res = transceiveIso(isoDep, cmd)
             if (isIsoSuccess(res) && res.size >= 6) {
@@ -238,7 +251,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // 2. Mandiri / NSICCS Read Balance (00 B3 00 00) -> 4-byte Little-Endian
         for (cmd in listOf("00B300003F", "00B3000004", "00B3000000")) {
             val res = transceiveIso(isoDep, cmd)
             if (isIsoSuccess(res) && res.size >= 6) {
@@ -247,7 +259,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // 3. EMV / NSICCS Offline Balance Tag 9F79 (80 CA 9F 79)
         for (cmd in listOf("80CA9F7900", "80CA9F7909")) {
             val res = transceiveIso(isoDep, cmd)
             if (isIsoSuccess(res) && res.size >= 8) {
@@ -266,7 +277,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // 4. TapCash Get Balance (90 32 03 00 00)
         val tcRes = transceiveIso(isoDep, "9032030000")
         if ((isIsoSuccess(tcRes) || isDesfireSuccess(tcRes)) && tcRes.size >= 6) {
             val bal = parseBigEndian(tcRes, 0, 4)
@@ -279,7 +289,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // 5. Record / Binary e-Purse
         for (cmd in listOf("00B2010400", "00B2010C00", "00B2020C00", "00B0000010", "00B0810010", "00B0820010")) {
             val res = transceiveIso(isoDep, cmd)
             if (isIsoSuccess(res) && res.size >= 14) {
@@ -309,7 +318,6 @@ class MainActivity : AppCompatActivity() {
         var statusNote = "Chip NFC terdeteksi"
         var diagTrace = ""
 
-        // LANGKAH A: Baca MIFARE Classic (Layer 3) LEBIH DULU sebelum masuk IsoDep (Layer 4)
         if (MifareClassic.get(tag) != null) {
             val mfcResult = tryReadMifareData(tag)
             if (mfcResult.second.isNotEmpty()) {
@@ -327,7 +335,6 @@ class MainActivity : AppCompatActivity() {
         val isoDep = IsoDep.get(tag)
         val nfcF = NfcF.get(tag)
 
-        // LANGKAH B: Baca ISO-14443-4 / IsoDep
         if (isoDep != null) {
             try {
                 isoDep.connect()
@@ -347,7 +354,6 @@ class MainActivity : AppCompatActivity() {
                     bankName = "Bank Central Asia"
                 }
 
-                // 1. MANDIRI e-MONEY (AID: 0000000000000001)
                 if (balance < 0) {
                     val resEmoney = transceiveIso(isoDep, "00A40400080000000000000001")
                     if (isIsoSuccess(resEmoney)) {
@@ -377,7 +383,6 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
 
-                // 2. BNI TAPCASH
                 if (balance < 0) {
                     val tapCashSelects = listOf(
                         "00A4040008A000424E49100001",
@@ -405,7 +410,6 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
 
-                // 3. BRI BRIZZI
                 if (balance < 0 && issuerKey != "tapcash") {
                     for (appHex in listOf("010000", "000001")) {
                         val res = transceiveIso(isoDep, "905A000003${appHex}00")
@@ -432,7 +436,6 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
 
-                // 4. JAKCARD / PBOC FILE-ID TREE (SELECT MF 3F00 -> SELECT DF -> 80 5C GET BALANCE)
                 if (balance < 0) {
                     val mfCmds = listOf("00A40000023F00", "00A4000C023F00")
                     for (mfCmd in mfCmds) {
@@ -470,7 +473,6 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
 
-                // 5. AUTO-DISCOVERY AID (PPSE/PSE + NSICCS + JAKCARD + FLAZZ)
                 if (balance < 0) {
                     val directRead = tryReadGenericIsoBalance(isoDep)
                     if (directRead.second.isNotEmpty()) cardNumber = directRead.second
@@ -533,7 +535,6 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
 
-                // 6. DESFire App Check untuk JakCard
                 if (balance < 0 && issuerKey == "jakcard") {
                     for (appHex in listOf("100000", "200000", "000010", "000020", "010000")) {
                         if (isDesfireSuccess(transceiveIso(isoDep, "905A000003${appHex}00"))) {
@@ -562,7 +563,6 @@ class MainActivity : AppCompatActivity() {
                 statusNote = "$cardName terdeteksi ($diagTrace). Saldo dilindungi enkripsi penerbit."
             }
         } else if (nfcF != null) {
-            // 7. KMT KAI COMMUTER (Sony FeliCa)
             issuerKey = "kmt"
             cardName = "KMT KAI Commuter"
             bankName = "PT Kereta Commuter Indonesia"
@@ -787,15 +787,39 @@ class MainActivity : AppCompatActivity() {
         fun isNfcEnabled(): Boolean = nfcAdapter?.isEnabled == true
 
         @JavascriptInterface
-        fun setBalanceReaderEnabled(enabled: Boolean) {
-            balanceReaderEnabled = enabled
-            runOnUiThread {
-                updateForegroundDispatch()
+        fun setVoiceReaderEnabled(enabled: Boolean) {
+            voiceReaderEnabled = enabled
+            if (!enabled) {
+                runOnUiThread {
+                    try { tts?.stop() } catch (_: Exception) {}
+                }
             }
         }
 
         @JavascriptInterface
-        fun isBalanceReaderEnabled(): Boolean = balanceReaderEnabled
+        fun isVoiceReaderEnabled(): Boolean = voiceReaderEnabled
+
+        @JavascriptInterface
+        fun speakText(text: String) {
+            if (!voiceReaderEnabled || text.isBlank()) return
+            runOnUiThread {
+                if (ttsReady) {
+                    tts?.speak(
+                        text,
+                        TextToSpeech.QUEUE_FLUSH,
+                        null,
+                        "KUE_TTS_${System.currentTimeMillis()}"
+                    )
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun stopSpeaking() {
+            runOnUiThread {
+                try { tts?.stop() } catch (_: Exception) {}
+            }
+        }
 
         @JavascriptInterface
         fun setLightTheme(isLight: Boolean) {
