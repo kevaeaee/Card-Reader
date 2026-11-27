@@ -47,7 +47,6 @@
     position: relative;
   }
 
-  /* Ambient Dynamic Aura */
   .ambient-orb {
     position: fixed;
     width: 320px;
@@ -80,7 +79,6 @@
     gap: 15px;
   }
 
-  /* Top Bar */
   .topbar {
     display: flex;
     align-items: center;
@@ -137,7 +135,6 @@
     transform: scale(0.92);
   }
 
-  /* Control Toggles Panel (Saldo Reader & SFX) */
   .controls-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -175,7 +172,6 @@
     font-weight: 500;
   }
 
-  /* iOS Liquid Toggle Switch */
   .switch {
     position: relative;
     width: 46px;
@@ -215,7 +211,6 @@
     transform: translateX(20px);
   }
 
-  /* Radar Status Banner */
   .status-banner {
     background: var(--glass-bg);
     border: 1px solid var(--glass-border);
@@ -283,7 +278,6 @@
     flex-shrink: 0;
   }
 
-  /* 3D Interactive Card Stage */
   .card-stage {
     perspective: 1300px;
     width: 100%;
@@ -329,7 +323,6 @@
     transition: background 0.6s ease;
   }
 
-  /* Issuer Themes */
   .theme-standby {
     background: linear-gradient(135deg, #1e293b 0%, #0f172a 55%, #1d4ed8 100%);
   }
@@ -352,7 +345,6 @@
     background: linear-gradient(135deg, #18181b 0%, #991b1b 55%, #ea580c 105%);
   }
 
-  /* Geometric Pattern Overlay on Card */
   .card-pattern {
     position: absolute;
     inset: 0;
@@ -362,7 +354,6 @@
     pointer-events: none;
   }
 
-  /* Dynamic Specular Glare */
   .card-glare {
     position: absolute;
     inset: -50%;
@@ -401,7 +392,6 @@
     text-transform: uppercase;
   }
 
-  /* Contactless Wave SVG */
   .nfc-waves {
     width: 28px;
     height: 28px;
@@ -418,7 +408,6 @@
     z-index: 2;
   }
 
-  /* Metallic EMV Chip */
   .emv-chip {
     width: 44px;
     height: 32px;
@@ -484,7 +473,6 @@
     opacity: 0.88;
   }
 
-  /* Back Face of 3D Card */
   .card-back {
     transform: rotateY(180deg);
     padding: 0;
@@ -517,7 +505,6 @@
     justify-content: space-between;
   }
 
-  /* Balance Readout Card */
   .balance-card {
     background: var(--glass-bg);
     border: 1px solid var(--glass-border);
@@ -555,10 +542,10 @@
   }
 
   .balance-amount {
-    font-size: 32px;
+    font-size: 30px;
     font-weight: 800;
     letter-spacing: -0.8px;
-    line-height: 1.1;
+    line-height: 1.15;
   }
 
   .balance-subnote {
@@ -568,7 +555,6 @@
     word-break: break-word;
   }
 
-  /* Quick Preview / Test Card Bar */
   .preview-section {
     display: flex;
     flex-direction: column;
@@ -611,7 +597,6 @@
     color: #fff;
   }
 
-  /* Scan History */
   .history-list {
     display: flex;
     flex-direction: column;
@@ -667,7 +652,6 @@
 <div class="ambient-orb orb-2" id="orb2"></div>
 
 <div class="app-shell">
-  <!-- Header -->
   <header class="topbar">
     <div class="brand">
       <div class="brand-badge">KUE</div>
@@ -679,7 +663,6 @@
     <button class="theme-btn" id="themeToggle" title="Ganti Tema">🌙</button>
   </header>
 
-  <!-- Toggles: Saldo Reader & SFX -->
   <div class="controls-grid">
     <div class="glass-pill">
       <div class="control-info">
@@ -704,7 +687,6 @@
     </div>
   </div>
 
-  <!-- Radar Status -->
   <div class="status-banner">
     <div class="status-left">
       <div class="pulse-dot" id="pulseDot"></div>
@@ -713,10 +695,8 @@
     <button class="flip-hint" id="flipCardBtn">Balik 3D ↻</button>
   </div>
 
-  <!-- 3D Interactive Card -->
   <div class="card-stage" id="cardStage">
     <div class="card-3d-wrapper" id="cardWrapper">
-      <!-- FRONT -->
       <div class="card-face theme-standby" id="cardFront">
         <div class="card-pattern"></div>
         <div class="card-glare" id="cardGlare"></div>
@@ -747,7 +727,6 @@
         </div>
       </div>
 
-      <!-- BACK -->
       <div class="card-face card-back theme-standby" id="cardBack">
         <div class="mag-stripe"></div>
         <div class="back-content">
@@ -763,7 +742,6 @@
     </div>
   </div>
 
-  <!-- Balance Readout -->
   <div class="balance-card">
     <div class="balance-header">
       <span class="balance-title">Saldo Terbaca</span>
@@ -775,7 +753,6 @@
     </div>
   </div>
 
-  <!-- Preview Kartu 3D -->
   <div class="preview-section">
     <span class="section-label">Uji Tampilan 3D & SFX Kartu:</span>
     <div class="issuer-chips">
@@ -788,7 +765,6 @@
     </div>
   </div>
 
-  <!-- Recent Scans -->
   <div class="preview-section" id="historySection" style="display:none;">
     <span class="section-label">Riwayat Pemindaian Terakhir</span>
     <div class="history-list" id="historyList"></div>
@@ -796,7 +772,6 @@
 </div>
 
 <script>
-  // --- STATE & STORAGE ---
   let sfxEnabled = localStorage.getItem('kue_sfx') !== 'false';
   let readerEnabled = localStorage.getItem('kue_reader') !== 'false';
   let isLightMode = localStorage.getItem('kue_light') === 'true';
@@ -813,16 +788,17 @@
     document.body.classList.add('light-mode');
     themeToggleEl.textContent = '☀️';
   }
-
-  // Sync initial reader state with Android Native Bridge
+  if (window.AndroidNFC && window.AndroidNFC.setLightTheme) {
+    window.AndroidNFC.setLightTheme(isLightMode);
+  }
   if (window.AndroidNFC && window.AndroidNFC.setBalanceReaderEnabled) {
     window.AndroidNFC.setBalanceReaderEnabled(readerEnabled);
   }
+
   updateReaderVisualState();
   updateSfxVisualState();
   renderHistory();
 
-  // --- WEB AUDIO API SFX SYNTHESIZER ---
   let audioCtx = null;
   function getAudioCtx() {
     if (!audioCtx) {
@@ -911,7 +887,6 @@
     osc.stop(now + 0.18);
   }
 
-  // --- TOGGLE HANDLERS ---
   toggleReaderEl.addEventListener('change', (e) => {
     readerEnabled = e.target.checked;
     localStorage.setItem('kue_reader', readerEnabled);
@@ -934,6 +909,9 @@
     localStorage.setItem('kue_light', isLightMode);
     document.body.classList.toggle('light-mode', isLightMode);
     themeToggleEl.textContent = isLightMode ? '☀️' : '🌙';
+    if (window.AndroidNFC && window.AndroidNFC.setLightTheme) {
+      window.AndroidNFC.setLightTheme(isLightMode);
+    }
     playToggleSfx(!isLightMode);
   });
 
@@ -957,7 +935,6 @@
     document.getElementById('sfxStateText').textContent = sfxEnabled ? 'Aktif' : 'Mati (Mute)';
   }
 
-  // --- 3D CARD INTERACTION (TILT & FLIP) ---
   const cardStage = document.getElementById('cardStage');
   const cardWrapper = document.getElementById('cardWrapper');
   const cardGlare = document.getElementById('cardGlare');
@@ -998,7 +975,6 @@
     cardGlare.style.transform = `translate(${(x - 0.5) * 45}%, ${(y - 0.5) * 45}%)`;
   }
 
-  // --- RENDER DETECTED CARD ---
   const ISSUER_AURAS = {
     emoney: '#2563eb',
     flazz: '#00a8e8',
@@ -1044,17 +1020,14 @@
     front.className = 'card-face ' + themeClass;
     back.className = 'card-face card-back ' + themeClass;
 
-    // Reset flip & play pop animation
     isFlipped = false;
     cardWrapper.style.transform = 'rotateY(0deg)';
     cardWrapper.classList.remove('card-pop');
     void cardWrapper.offsetWidth;
     cardWrapper.classList.add('card-pop');
 
-    // Update Aura
     document.getElementById('orb1').style.background = ISSUER_AURAS[issuer] || '#38bdf8';
 
-    // Update Card Texts
     document.getElementById('cardIssuerName').textContent = data.cardName || 'Kartu Terdeteksi';
     document.getElementById('cardBankName').textContent = data.bankName || 'Uang Elektronik';
     document.getElementById('cardTechTag').textContent = data.techList || 'ISO-14443';
@@ -1074,15 +1047,14 @@
       subEl.textContent = 'Saldo & nomor kartu berhasil dibaca langsung dari chip.';
       historyBalText = formatRupiah(data.balance);
     } else if (data.balanceEncrypted) {
-      balEl.textContent = 'Terenkripsi SAM';
-      subEl.textContent = 'Kartu BCA Flazz terdeteksi otomatis. Saldo dikunci enkripsi SAM BCA.';
+      balEl.textContent = data.lockLabel || 'Terenkripsi SAM';
+      subEl.textContent = data.statusNote || 'Saldo kartu dikunci enkripsi internal bank.';
       historyBalText = 'Terenkripsi';
     } else {
       balEl.textContent = 'Chip Terbaca';
       subEl.textContent = data.statusNote || 'Identitas kartu terdeteksi.';
     }
 
-    // Save to History
     scanHistory.unshift({
       cardName: data.cardName,
       cardNumber: data.cardNumber,
@@ -1113,7 +1085,6 @@
     `).join('');
   }
 
-  // --- SIMULATION PREVIEW FOR TESTING 3D & SFX ---
   function simulateCard(type) {
     if (!readerEnabled) {
       playPausedBuzzSfx();
@@ -1129,6 +1100,7 @@
         cardNumber: '6032 9841 2049 8812',
         balance: 148500,
         balanceEncrypted: false,
+        lockLabel: '',
         techList: 'IsoDep • NfcA',
         statusNote: 'Simulasi Mandiri e-Money'
       },
@@ -1140,6 +1112,7 @@
         cardNumber: '0148 9201 4410 3390',
         balance: -1,
         balanceEncrypted: true,
+        lockLabel: 'Terenkripsi SAM BCA',
         techList: 'IsoDep • NfcA',
         statusNote: 'Simulasi BCA Flazz Gen 2'
       },
@@ -1151,6 +1124,7 @@
         cardNumber: '7546 1029 8841 0092',
         balance: 82000,
         balanceEncrypted: false,
+        lockLabel: '',
         techList: 'IsoDep • NfcA',
         statusNote: 'Simulasi BNI TapCash'
       },
@@ -1162,6 +1136,7 @@
         cardNumber: '6032 9801 7742 5104',
         balance: 65000,
         balanceEncrypted: false,
+        lockLabel: '',
         techList: 'IsoDep • NfcA',
         statusNote: 'Simulasi BRI Brizzi'
       },
@@ -1173,6 +1148,7 @@
         cardNumber: '5198 4402 1903 7721',
         balance: 45500,
         balanceEncrypted: false,
+        lockLabel: '',
         techList: 'IsoDep • MifareClassic',
         statusNote: 'Simulasi JakCard Bank DKI'
       },
@@ -1184,6 +1160,7 @@
         cardNumber: '012E 498A 1104 5590',
         balance: 37000,
         balanceEncrypted: false,
+        lockLabel: '',
         techList: 'NfcF (FeliCa)',
         statusNote: 'Simulasi KMT KAI Commuter'
       }
