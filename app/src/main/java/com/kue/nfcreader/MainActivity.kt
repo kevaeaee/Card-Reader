@@ -16,6 +16,8 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import org.json.JSONObject
 
 class MainActivity : AppCompatActivity() {
@@ -40,6 +42,14 @@ class MainActivity : AppCompatActivity() {
             webChromeClient = WebChromeClient()
             addJavascriptInterface(NativeNfcBridge(), "AndroidNFC")
         }
+
+        // Mencegah tampilan bertabrakan dengan status bar & kamera depan
+        ViewCompat.setOnApplyWindowInsetsListener(webView) { view, windowInsets ->
+            val insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
+            view.setPadding(insets.left, insets.top, insets.right, insets.bottom)
+            WindowInsetsCompat.CONSUMED
+        }
+
         setContentView(webView)
         webView.loadUrl("file:///android_asset/index.html")
 
@@ -112,10 +122,30 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // Mengirim APDU dan otomatis menangani SW1 = 61 (GET RESPONSE) serta SW1 = 6C (Wrong Le)
+    private fun transceiveIso(isoDep: IsoDep, apduHex: String): ByteArray {
+        val cmd = hexToBytes(apduHex)
+        var res = isoDep.transceive(cmd)
+        if (res.size >= 2) {
+            val sw1 = res[res.size - 2].toInt() and 0xFF
+            val sw2 = res[res.size - 1].toInt() and 0xFF
+            if (sw1 == 0x61) {
+                val getResp = byteArrayOf(0x00, 0xC0.toByte(), 0x00, 0x00, sw2.toByte())
+                res = isoDep.transceive(getResp)
+            } else if (sw1 == 0x6C && cmd.size >= 5) {
+                val retry = cmd.copyOf()
+                retry[retry.size - 1] = sw2.toByte()
+                res = isoDep.transceive(retry)
+            }
+        }
+        return res
+    }
+
     private fun processCardTag(tag: Tag) {
         val uidHex = tag.id.joinToString(":") { "%02X".format(it) }
         val uidCompact = tag.id.joinToString("") { "%02X".format(it) }
-        val techList = tag.techList.map { it.substringAfterLast('.') }
+        val cleanTechs = tag.techList.map { it.substringAfterLast('.') }.distinct()
+        val shortTechLabel = cleanTechs.take(2).joinToString(" • ")
 
         var issuerKey = "jakcard"
         var cardName = "Kartu Uang Elektronik"
@@ -124,51 +154,61 @@ class MainActivity : AppCompatActivity() {
         var balance: Long = -1L
         var balanceEncrypted = false
         var statusNote = "Chip NFC terdeteksi"
+        var debugInfo = ""
 
         val isoDep = IsoDep.get(tag)
         val nfcF = NfcF.get(tag)
-        val mifareClassic = MifareClassic.get(tag)
 
         if (isoDep != null) {
             try {
                 isoDep.connect()
-                isoDep.timeout = 3000
+                isoDep.timeout = 3500
 
                 val histHex = isoDep.historicalBytes?.let { bytesToHex(it) } ?: ""
+                val hiLayerHex = isoDep.hiLayerResponse?.let { bytesToHex(it) } ?: ""
+                val atrCombined = histHex + hiLayerHex
 
-                // 1. Cek Mandiri e-Money (AID: 0000000000000001)
-                val resEmoney = isoDep.transceive(hexToBytes("00A40400080000000000000001"))
+                // 1. MANDIRI e-MONEY (AID: 0000000000000001)
+                val resEmoney = transceiveIso(isoDep, "00A40400080000000000000001")
                 if (isIsoSuccess(resEmoney)) {
                     issuerKey = "emoney"
                     cardName = "Mandiri e-Money"
                     bankName = "Bank Mandiri"
                     statusNote = "Mandiri e-Money Terverifikasi"
 
-                    val balRes = isoDep.transceive(hexToBytes("00B300003F"))
-                    if (isIsoSuccess(balRes) && balRes.size >= 4) {
-                        balance = parseLittleEndian(balRes, 0, 4)
-                    }
-
-                    val infoRes = isoDep.transceive(hexToBytes("00B2010C3F"))
-                    if (isIsoSuccess(infoRes) && infoRes.size >= 8) {
+                    // Baca Nomor Kartu (16 digit BCD)
+                    val infoRes = transceiveIso(isoDep, "00B2010C3F")
+                    if (isIsoSuccess(infoRes) && infoRes.size >= 10) {
                         val rawNum = bytesToHex(infoRes.copyOfRange(0, 8))
                         if (rawNum.all { it.isDigit() }) {
                             cardNumber = rawNum.chunked(4).joinToString(" ")
                         }
                     }
+
+                    // Baca Saldo (4 byte Little-Endian)
+                    var balRes = transceiveIso(isoDep, "00B300003F")
+                    if (!isIsoSuccess(balRes)) {
+                        balRes = transceiveIso(isoDep, "00B3000004")
+                    }
+                    if (isIsoSuccess(balRes) && balRes.size >= 6) {
+                        balance = parseLittleEndian(balRes, 0, 4)
+                    }
                 } else {
-                    // 2. Cek BNI TapCash (AID: A0000006140447415944)
-                    val resTapCash = isoDep.transceive(hexToBytes("00A404000AA0000006140447415944"))
+                    // 2. BNI TAPCASH (AID: A000424E49100001 atau A000424E49999999)
+                    var resTapCash = transceiveIso(isoDep, "00A4040008A000424E49100001")
+                    if (!isIsoSuccess(resTapCash)) {
+                        resTapCash = transceiveIso(isoDep, "00A4040008A000424E49999999")
+                    }
                     if (isIsoSuccess(resTapCash)) {
                         issuerKey = "tapcash"
                         cardName = "BNI TapCash"
                         bankName = "Bank Negara Indonesia"
                         statusNote = "BNI TapCash Terverifikasi"
 
-                        val balRes = isoDep.transceive(hexToBytes("9032030000"))
-                        if (isIsoSuccess(balRes) && balRes.size >= 4) {
+                        val balRes = transceiveIso(isoDep, "9032030000")
+                        if ((isIsoSuccess(balRes) || isDesfireSuccess(balRes)) && balRes.size >= 6) {
                             balance = parseBigEndian(balRes, 0, 4)
-                            if (balRes.size >= 16) {
+                            if (balRes.size >= 18) {
                                 val rawNum = bytesToHex(balRes.copyOfRange(8, 16))
                                 if (rawNum.all { it.isDigit() }) {
                                     cardNumber = rawNum.chunked(4).joinToString(" ")
@@ -176,10 +216,10 @@ class MainActivity : AppCompatActivity() {
                             }
                         }
                     } else {
-                        // 3. Cek BRI Brizzi (DESFire App 010000 atau ISO AID)
+                        // 3. BRI BRIZZI (DESFire App 010000 atau ISO AID BRI)
                         val resBrizziDesfire = isoDep.transceive(hexToBytes("905A00000301000000"))
                         val resBrizziIso = if (!isDesfireSuccess(resBrizziDesfire)) {
-                            isoDep.transceive(hexToBytes("00A404000AA0000006061234567890"))
+                            transceiveIso(isoDep, "00A4040008A000425249100001")
                         } else {
                             byteArrayOf()
                         }
@@ -192,39 +232,66 @@ class MainActivity : AppCompatActivity() {
 
                             if (isDesfireSuccess(resBrizziDesfire)) {
                                 val infoRes = isoDep.transceive(hexToBytes("90BD0000070000000017000000"))
-                                if (isDesfireSuccess(infoRes) && infoRes.size >= 11) {
+                                if (isDesfireSuccess(infoRes) && infoRes.size >= 13) {
                                     val rawNum = bytesToHex(infoRes.copyOfRange(3, 11))
                                     if (rawNum.all { it.isDigit() }) {
                                         cardNumber = rawNum.chunked(4).joinToString(" ")
                                     }
                                 }
                                 val valRes = isoDep.transceive(hexToBytes("906C0000010100"))
-                                if (isDesfireSuccess(valRes) && valRes.size >= 4) {
+                                if (isDesfireSuccess(valRes) && valRes.size >= 6) {
                                     balance = parseLittleEndian(valRes, 0, 4)
                                 }
                             }
                         } else {
-                            // 4. Cek BCA Flazz (AID Flazz Gen 2 / Historical Bytes)
-                            val resFlazz1 = isoDep.transceive(hexToBytes("00A404000BA0000000180F0000018001"))
-                            val resFlazz2 = if (!isIsoSuccess(resFlazz1)) {
-                                isoDep.transceive(hexToBytes("00A4040007A0000006140401"))
-                            } else {
-                                byteArrayOf()
+                            // 4. BCA FLAZZ (Gen 1 & Gen 2)
+                            var resFlazz = transceiveIso(isoDep, "00A404000BA0000000180F0000018001")
+                            if (!isIsoSuccess(resFlazz)) {
+                                resFlazz = transceiveIso(isoDep, "00A404000BA000000018434001000001")
+                            }
+                            if (!isIsoSuccess(resFlazz)) {
+                                resFlazz = transceiveIso(isoDep, "00A4040007A0000006140401")
                             }
 
-                            if (isIsoSuccess(resFlazz1) || isIsoSuccess(resFlazz2) || histHex.contains("424341")) {
+                            val isFlazzAtr = atrCombined.contains("424341") ||
+                                    atrCombined.contains("466C617A7A", ignoreCase = true) ||
+                                    atrCombined.contains("80318066B084")
+
+                            if (isIsoSuccess(resFlazz) || isFlazzAtr) {
                                 issuerKey = "flazz"
                                 cardName = "BCA Flazz"
                                 bankName = "Bank Central Asia"
-                                balanceEncrypted = true
-                                statusNote = "BCA Flazz Gen 2 (Saldo terenkripsi SAM BCA)"
+
+                                // Coba baca record publik (Flazz Gen 1)
+                                val rec1 = transceiveIso(isoDep, "00B2010400")
+                                val rec2 = transceiveIso(isoDep, "00B0000010")
+                                if (isIsoSuccess(rec1) && rec1.size >= 14) {
+                                    val rawNum = bytesToHex(rec1.copyOfRange(0, 8))
+                                    if (rawNum.all { it.isDigit() }) {
+                                        cardNumber = rawNum.chunked(4).joinToString(" ")
+                                    }
+                                    balance = parseBigEndian(rec1, 8, 4)
+                                    statusNote = "BCA Flazz Gen 1 Terverifikasi"
+                                } else if (isIsoSuccess(rec2) && rec2.size >= 14) {
+                                    balance = parseBigEndian(rec2, 8, 4)
+                                    statusNote = "BCA Flazz Terverifikasi"
+                                } else {
+                                    balanceEncrypted = true
+                                    statusNote = "BCA Flazz Gen 2 (Saldo terenkripsi SAM BCA)"
+                                }
                             } else {
-                                // 5. Cek JakCard Bank DKI (DESFire App 100000 / ISO AID)
-                                val resJakDesfire = isoDep.transceive(hexToBytes("905A00000310000000"))
-                                val resJakIso = if (!isDesfireSuccess(resJakDesfire)) {
-                                    isoDep.transceive(hexToBytes("00A4040007A0000006140402"))
+                                // 5. JAKCARD BANK DKI (DESFire App 100000 / 200000 atau ISO AID DKI)
+                                var resJakDesfire = isoDep.transceive(hexToBytes("905A00000310000000"))
+                                if (!isDesfireSuccess(resJakDesfire)) {
+                                    resJakDesfire = isoDep.transceive(hexToBytes("905A00000320000000"))
+                                }
+                                var resJakIso = if (!isDesfireSuccess(resJakDesfire)) {
+                                    transceiveIso(isoDep, "00A4040008A000444B49100001")
                                 } else {
                                     byteArrayOf()
+                                }
+                                if (!isDesfireSuccess(resJakDesfire) && !isIsoSuccess(resJakIso)) {
+                                    resJakIso = transceiveIso(isoDep, "00A4040007A0000006140402")
                                 }
 
                                 if (isDesfireSuccess(resJakDesfire) || isIsoSuccess(resJakIso)) {
@@ -235,15 +302,23 @@ class MainActivity : AppCompatActivity() {
 
                                     if (isDesfireSuccess(resJakDesfire)) {
                                         val valRes = isoDep.transceive(hexToBytes("906C0000010100"))
-                                        if (isDesfireSuccess(valRes) && valRes.size >= 4) {
+                                        if (isDesfireSuccess(valRes) && valRes.size >= 6) {
                                             balance = parseLittleEndian(valRes, 0, 4)
                                         }
                                     }
                                 } else {
+                                    // Cek Daftar Aplikasi DESFire (GetApplicationIDs) & Historical Bytes
+                                    val appIdsRes = isoDep.transceive(hexToBytes("906A000000"))
+                                    val appIdsHex = if (isDesfireSuccess(appIdsRes) && appIdsRes.size > 2) {
+                                        bytesToHex(appIdsRes.copyOfRange(0, appIdsRes.size - 2))
+                                    } else {
+                                        ""
+                                    }
+                                    debugInfo = "ATR:${histHex.ifEmpty { "-" }} | APPS:${appIdsHex.ifEmpty { "-" }}"
                                     issuerKey = "jakcard"
                                     cardName = "JakCard / Smartcard"
                                     bankName = "ISO-14443-4 Chip"
-                                    statusNote = "Chip Smartcard terdeteksi"
+                                    statusNote = "Chip terdeteksi ($debugInfo)"
                                 }
                             }
                         }
@@ -251,10 +326,21 @@ class MainActivity : AppCompatActivity() {
                 }
                 isoDep.close()
             } catch (e: Exception) {
-                statusNote = "Koneksi chip terputus — tahan kartu 1 detik"
+                statusNote = "Koneksi terputus — tahan kartu 1 detik di NFC"
+            }
+
+            // Jika kartu memiliki MIFARE Classic (seperti JakCard generasi lama/hybrid) & saldo belum terbaca
+            if (balance < 0 && !balanceEncrypted && MifareClassic.get(tag) != null) {
+                val mfcBal = tryReadMifareValueBlock(tag)
+                if (mfcBal >= 0) {
+                    balance = mfcBal
+                    cardName = "JakCard Bank DKI"
+                    bankName = "Bank DKI (MIFARE)"
+                    statusNote = "Saldo JakCard terbaca dari sektor kartu"
+                }
             }
         } else if (nfcF != null) {
-            // 6. KMT KAI Commuter (Sony FeliCa)
+            // 6. KMT KAI COMMUTER (Sony FeliCa)
             issuerKey = "kmt"
             cardName = "KMT KAI Commuter"
             bankName = "PT Kereta Commuter Indonesia"
@@ -286,11 +372,17 @@ class MainActivity : AppCompatActivity() {
                 nfcF.close()
             } catch (_: Exception) {
             }
-        } else if (mifareClassic != null) {
+        } else if (MifareClassic.get(tag) != null) {
             issuerKey = "jakcard"
-            cardName = "JakCard / MIFARE"
-            bankName = "MIFARE Classic 1K/4K"
-            statusNote = "Kartu MIFARE terdeteksi"
+            cardName = "JakCard Bank DKI"
+            bankName = "MIFARE Classic"
+            val mfcBal = tryReadMifareValueBlock(tag)
+            if (mfcBal >= 0) {
+                balance = mfcBal
+                statusNote = "JakCard Terverifikasi"
+            } else {
+                statusNote = "Sektor MIFARE terkunci kunci bank"
+            }
         }
 
         val payload = JSONObject().apply {
@@ -301,7 +393,7 @@ class MainActivity : AppCompatActivity() {
             put("cardNumber", cardNumber)
             put("balance", balance)
             put("balanceEncrypted", balanceEncrypted)
-            put("techList", techList.joinToString(", "))
+            put("techList", shortTechLabel.ifEmpty { "NFC" })
             put("statusNote", statusNote)
         }
 
@@ -311,6 +403,58 @@ class MainActivity : AppCompatActivity() {
                 null
             )
         }
+    }
+
+    private fun tryReadMifareValueBlock(tag: Tag): Long {
+        val mfc = MifareClassic.get(tag) ?: return -1L
+        val keys = listOf(
+            MifareClassic.KEY_DEFAULT,
+            MifareClassic.KEY_NFC_FORUM,
+            MifareClassic.KEY_MIFARE_APPLICATION_DIRECTORY
+        )
+        try {
+            mfc.connect()
+            val maxSector = minOf(mfc.sectorCount, 8)
+            for (sector in 1 until maxSector) {
+                var authed = false
+                for (key in keys) {
+                    if (mfc.authenticateSectorWithKeyA(sector, key) ||
+                        mfc.authenticateSectorWithKeyB(sector, key)
+                    ) {
+                        authed = true
+                        break
+                    }
+                }
+                if (authed) {
+                    val firstBlock = mfc.sectorToBlock(sector)
+                    val blockCount = mfc.getBlockCountInSector(sector)
+                    for (b in 0 until (blockCount - 1)) {
+                        val data = mfc.readBlock(firstBlock + b)
+                        if (data.size == 16 && isValidMifareValueBlock(data)) {
+                            val value = parseLittleEndian(data, 0, 4)
+                            if (value in 0..20_000_000L) {
+                                mfc.close()
+                                return value
+                            }
+                        }
+                    }
+                }
+            }
+            mfc.close()
+        } catch (_: Exception) {
+            try { mfc.close() } catch (_: Exception) {}
+        }
+        return -1L
+    }
+
+    private fun isValidMifareValueBlock(b: ByteArray): Boolean {
+        for (i in 0..3) {
+            val v = b[i].toInt() and 0xFF
+            val inv = b[i + 4].toInt() and 0xFF
+            val dup = b[i + 8].toInt() and 0xFF
+            if (v != dup || (v xor 0xFF) != inv) return false
+        }
+        return true
     }
 
     private fun formatUidAsCardNumber(uidHex: String): String {
