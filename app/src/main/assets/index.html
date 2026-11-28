@@ -256,7 +256,6 @@
     color: #ffffff;
   }
 
-  /* SVG Artwork Layer */
   .card-artwork-layer {
     position: absolute;
     inset: 0;
@@ -369,7 +368,7 @@
     text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
   }
 
-  /* CARD BACK (AUTHENTIC PHYSICAL BACK) */
+  /* CARD BACK */
   .card-back {
     transform: rotateY(180deg);
     padding: 0;
@@ -803,12 +802,10 @@
             </linearGradient>
           </defs>
           <rect width="400" height="252" fill="url(#gJakCard)"/>
-          <!-- Siluet Monas & Skyline Jakarta -->
           <g fill="#7f1d1d" opacity="0.34">
             <rect x="260" y="135" width="22" height="120" rx="2"/>
             <rect x="288" y="110" width="26" height="145" rx="2"/>
             <rect x="355" y="125" width="28" height="130" rx="2"/>
-            <!-- Tugu Monas -->
             <polygon points="331,36 335,50 327,50"/>
             <rect x="328" y="50" width="6" height="105"/>
             <polygon points="316,155 346,155 341,168 321,168"/>
@@ -840,7 +837,6 @@
             </linearGradient>
           </defs>
           <rect width="400" height="252" fill="url(#gKmt)"/>
-          <!-- Siluet KRL Commuter Line -->
           <g fill="#ffffff" opacity="0.14">
             <path d="M185 110 L365 110 C382 110 392 122 395 142 L400 175 L185 175 Z"/>
             <rect x="205" y="122" width="38" height="22" rx="4" fill="#18181b"/>
@@ -1092,9 +1088,8 @@
     cardWrapper.classList.add('card-pop');
 
     document.getElementById('cardTechTag').textContent = data.techList || 'ISO-14443';
-    const displayNum = (data.cardNumber && data.cardNumber.trim().length > 0)
-      ? data.cardNumber
-      : ('UID: ' + (data.uid || '-'));
+    const hasPan = data.cardNumber && data.cardNumber.trim().length > 0;
+    const displayNum = hasPan ? data.cardNumber : '•••• •••• •••• ••••';
     document.getElementById('cardNumberDisplay').textContent = displayNum;
     document.getElementById('cardUidShort').textContent = 'UID: ' + (data.uid || '-');
     document.getElementById('backUidFull').textContent = data.uid || '-';
@@ -1126,9 +1121,10 @@
 
     setTimeout(() => speakText(speechSentence), 240);
 
+    const historySubLabel = hasPan ? data.cardNumber : ('UID: ' + (data.uid || '-'));
     scanHistory.unshift({
       cardName: data.cardName,
-      cardNumber: displayNum,
+      cardNumber: historySubLabel,
       balanceText: historyBalText,
       time: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
     });
