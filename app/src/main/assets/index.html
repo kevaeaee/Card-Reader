@@ -14,15 +14,13 @@
     --text-main: #f8fafc;
     --text-muted: #94a3b8;
     --accent: #38bdf8;
-    --accent-glow: rgba(56, 189, 248, 0.35);
     --success: #10b981;
-    --danger: #f43f5e;
   }
 
   body.light-mode {
     --bg-primary: #eef2f9;
     --bg-secondary: #ffffff;
-    --glass-bg: rgba(255, 255, 255, 0.72);
+    --glass-bg: rgba(255, 255, 255, 0.75);
     --glass-border: rgba(15, 23, 42, 0.10);
     --glass-highlight: rgba(255, 255, 255, 0.95);
     --text-main: #0f172a;
@@ -56,18 +54,10 @@
     opacity: 0.45;
     pointer-events: none;
     z-index: 0;
-    transition: background 0.8s ease, transform 0.8s ease;
+    transition: background 0.8s ease;
   }
-  .orb-1 {
-    top: -80px;
-    left: -60px;
-    background: var(--accent);
-  }
-  .orb-2 {
-    bottom: 40px;
-    right: -90px;
-    background: #6366f1;
-  }
+  .orb-1 { top: -80px; left: -60px; background: var(--accent); }
+  .orb-2 { bottom: 40px; right: -90px; background: #6366f1; }
 
   .app-shell {
     position: relative;
@@ -106,16 +96,8 @@
     letter-spacing: 0.5px;
   }
 
-  .brand-title h1 {
-    font-size: 17px;
-    font-weight: 700;
-    letter-spacing: -0.2px;
-  }
-
-  .brand-title p {
-    font-size: 11px;
-    color: var(--text-muted);
-  }
+  .brand-title h1 { font-size: 17px; font-weight: 700; letter-spacing: -0.2px; }
+  .brand-title p { font-size: 11px; color: var(--text-muted); }
 
   .theme-btn {
     width: 38px;
@@ -129,11 +111,8 @@
     place-items: center;
     cursor: pointer;
     font-size: 16px;
-    transition: transform 0.2s ease;
   }
-  .theme-btn:active {
-    transform: scale(0.92);
-  }
+  .theme-btn:active { transform: scale(0.92); }
 
   .controls-grid {
     display: grid;
@@ -155,34 +134,12 @@
     box-shadow: inset 0 1px 0 var(--glass-highlight);
   }
 
-  .control-info {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
+  .control-info { display: flex; flex-direction: column; gap: 2px; }
+  .control-label { font-size: 12.5px; font-weight: 600; }
+  .control-sub { font-size: 10.5px; color: var(--text-muted); font-weight: 500; }
 
-  .control-label {
-    font-size: 12.5px;
-    font-weight: 600;
-  }
-
-  .control-sub {
-    font-size: 10.5px;
-    color: var(--text-muted);
-    font-weight: 500;
-  }
-
-  .switch {
-    position: relative;
-    width: 46px;
-    height: 26px;
-    flex-shrink: 0;
-  }
-  .switch input {
-    opacity: 0;
-    width: 0;
-    height: 0;
-  }
+  .switch { position: relative; width: 46px; height: 26px; flex-shrink: 0; }
+  .switch input { opacity: 0; width: 0; height: 0; }
   .slider {
     position: absolute;
     inset: 0;
@@ -204,12 +161,8 @@
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
     transition: 0.3s cubic-bezier(0.22, 1, 0.36, 1);
   }
-  .switch input:checked + .slider {
-    background: linear-gradient(135deg, #0ea5e9, #10b981);
-  }
-  .switch input:checked + .slider::before {
-    transform: translateX(20px);
-  }
+  .switch input:checked + .slider { background: linear-gradient(135deg, #0ea5e9, #10b981); }
+  .switch input:checked + .slider::before { transform: translateX(20px); }
 
   .status-banner {
     background: var(--glass-bg);
@@ -223,13 +176,7 @@
     gap: 10px;
   }
 
-  .status-left {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-width: 0;
-  }
-
+  .status-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
   .pulse-dot {
     width: 10px;
     height: 10px;
@@ -246,7 +193,6 @@
     border: 2px solid var(--success);
     animation: radarPulse 1.8s infinite ease-out;
   }
-
   @keyframes radarPulse {
     0% { transform: scale(0.7); opacity: 0.9; }
     100% { transform: scale(1.9); opacity: 0; }
@@ -272,6 +218,7 @@
     flex-shrink: 0;
   }
 
+  /* 3D CARD CONTAINER */
   .card-stage {
     perspective: 1300px;
     width: 100%;
@@ -289,69 +236,49 @@
     transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
     cursor: grab;
   }
-
-  .card-3d-wrapper.dragging {
-    transition: none;
-  }
+  .card-3d-wrapper.dragging { transition: none; }
 
   .card-face {
     position: absolute;
     inset: 0;
-    border-radius: 22px;
+    border-radius: 20px;
     backface-visibility: hidden;
     -webkit-backface-visibility: hidden;
     overflow: hidden;
-    padding: 20px 22px;
+    padding: 18px 20px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
     box-shadow:
-      0 22px 45px -12px rgba(0, 0, 0, 0.55),
+      0 22px 45px -12px rgba(0, 0, 0, 0.6),
       inset 0 1px 1px rgba(255, 255, 255, 0.45);
-    border: 1px solid rgba(255, 255, 255, 0.25);
+    border: 1px solid rgba(255, 255, 255, 0.28);
     color: #ffffff;
-    transition: background 0.6s ease;
   }
 
-  .theme-standby {
-    background: linear-gradient(135deg, #1e293b 0%, #0f172a 55%, #1d4ed8 100%);
-  }
-  .theme-emoney {
-    background: linear-gradient(135deg, #061c3d 0%, #0f3d7a 52%, #d97706 115%);
-  }
-  .theme-flazz {
-    background: linear-gradient(135deg, #002b80 0%, #0055cc 50%, #00b4d8 100%);
-  }
-  .theme-tapcash {
-    background: linear-gradient(135deg, #004d56 0%, #007782 50%, #f15a22 105%);
-  }
-  .theme-brizzi {
-    background: linear-gradient(135deg, #002f6c 0%, #00529c 55%, #f37021 108%);
-  }
-  .theme-jakcard {
-    background: linear-gradient(135deg, #7f1d1d 0%, #dc2626 55%, #f59e0b 110%);
-  }
-  .theme-kmt {
-    background: linear-gradient(135deg, #18181b 0%, #991b1b 55%, #ea580c 105%);
-  }
-
-  .card-pattern {
+  /* SVG Artwork Layer */
+  .card-artwork-layer {
     position: absolute;
     inset: 0;
-    background-image:
-      radial-gradient(circle at 85% 20%, rgba(255, 255, 255, 0.18) 0%, transparent 45%),
-      radial-gradient(circle at 15% 85%, rgba(255, 255, 255, 0.12) 0%, transparent 40%);
+    width: 100%;
+    height: 100%;
+    z-index: 0;
     pointer-events: none;
+  }
+  .card-artwork-layer svg {
+    width: 100%;
+    height: 100%;
+    display: block;
   }
 
   .card-glare {
     position: absolute;
     inset: -50%;
-    background: radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.28), transparent 55%);
-    opacity: 0.4;
+    background: radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.32), transparent 55%);
+    opacity: 0.42;
     pointer-events: none;
     mix-blend-mode: overlay;
-    transition: opacity 0.3s ease;
+    z-index: 1;
   }
 
   .card-top {
@@ -362,31 +289,18 @@
     z-index: 2;
   }
 
-  .issuer-badge {
+  .card-logo-slot {
     display: flex;
-    flex-direction: column;
-  }
-
-  .issuer-name {
-    font-size: 19px;
-    font-weight: 800;
-    letter-spacing: 0.3px;
-    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
-  }
-
-  .issuer-bank {
-    font-size: 10.5px;
-    opacity: 0.85;
-    font-weight: 500;
-    letter-spacing: 0.4px;
-    text-transform: uppercase;
+    align-items: center;
+    min-height: 36px;
   }
 
   .nfc-waves {
-    width: 28px;
-    height: 28px;
-    opacity: 0.9;
+    width: 26px;
+    height: 26px;
+    opacity: 0.92;
     flex-shrink: 0;
+    filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.35));
   }
 
   .card-middle {
@@ -399,44 +313,34 @@
   }
 
   .emv-chip {
-    width: 44px;
-    height: 32px;
-    border-radius: 7px;
-    background: linear-gradient(135deg, #fde68a 0%, #d97706 50%, #fef08a 100%);
-    border: 1px solid rgba(255, 255, 255, 0.5);
+    width: 42px;
+    height: 30px;
+    border-radius: 6px;
+    background: linear-gradient(135deg, #fef08a 0%, #eab308 48%, #ca8a04 100%);
+    border: 1px solid rgba(255, 255, 255, 0.6);
     position: relative;
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
     overflow: hidden;
     flex-shrink: 0;
   }
   .emv-chip::before, .emv-chip::after {
     content: "";
     position: absolute;
-    border: 1px solid rgba(120, 53, 15, 0.45);
+    border: 1px solid rgba(113, 63, 18, 0.45);
   }
-  .emv-chip::before {
-    inset: 6px 0;
-    border-left: none;
-    border-right: none;
-  }
-  .emv-chip::after {
-    inset: 0 14px;
-    border-top: none;
-    border-bottom: none;
-  }
+  .emv-chip::before { inset: 6px 0; border-left: none; border-right: none; }
+  .emv-chip::after { inset: 0 13px; border-top: none; border-bottom: none; }
 
   .card-tech-tag {
-    font-size: 10px;
+    font-size: 9.5px;
     font-weight: 700;
     padding: 4px 10px;
     border-radius: 999px;
-    background: rgba(0, 0, 0, 0.28);
-    border: 1px solid rgba(255, 255, 255, 0.2);
-    letter-spacing: 0.6px;
+    background: rgba(0, 0, 0, 0.34);
+    backdrop-filter: blur(6px);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    letter-spacing: 0.5px;
     white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    max-width: 190px;
   }
 
   .card-bottom {
@@ -444,57 +348,101 @@
     z-index: 2;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 5px;
   }
 
   .card-number-display {
     font-family: "Courier New", Courier, monospace;
-    font-size: 18px;
-    font-weight: 700;
-    letter-spacing: 2.2px;
-    text-shadow: 0 2px 4px rgba(0, 0, 0, 0.45);
+    font-size: 17.5px;
+    font-weight: 800;
+    letter-spacing: 2px;
+    text-shadow: 0 2px 5px rgba(0, 0, 0, 0.65);
   }
 
   .card-meta-row {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    font-size: 10.5px;
-    opacity: 0.88;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.4px;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
   }
 
+  /* CARD BACK (AUTHENTIC PHYSICAL BACK) */
   .card-back {
     transform: rotateY(180deg);
     padding: 0;
     justify-content: flex-start;
+    background: #131c31;
   }
 
   .mag-stripe {
     width: 100%;
-    height: 42px;
-    background: #090d16;
-    margin-top: 22px;
+    height: 38px;
+    background: linear-gradient(180deg, #090d16 0%, #1e293b 50%, #090d16 100%);
+    margin-top: 18px;
+    position: relative;
+    z-index: 2;
   }
 
   .back-content {
-    padding: 16px 22px;
+    padding: 12px 18px;
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    font-size: 11.5px;
+    gap: 8px;
+    font-size: 10.5px;
+    position: relative;
+    z-index: 2;
   }
 
-  .uid-box {
-    background: rgba(255, 255, 255, 0.92);
+  .sig-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .sig-strip {
+    flex: 1;
+    height: 28px;
+    border-radius: 5px;
+    background: repeating-linear-gradient(
+      45deg,
+      #f8fafc,
+      #f8fafc 6px,
+      #e2e8f0 6px,
+      #e2e8f0 12px
+    );
     color: #0f172a;
-    padding: 8px 12px;
-    border-radius: 8px;
     font-family: monospace;
+    font-size: 11px;
     font-weight: 700;
     display: flex;
+    align-items: center;
     justify-content: space-between;
+    padding: 0 10px;
   }
 
+  .holo-badge {
+    width: 38px;
+    height: 28px;
+    border-radius: 6px;
+    background: linear-gradient(135deg, #e2e8f0, #94a3b8, #cbd5e1);
+    border: 1px solid rgba(255, 255, 255, 0.6);
+    display: grid;
+    place-items: center;
+    font-size: 8px;
+    font-weight: 800;
+    color: #0f172a;
+  }
+
+  .back-legal {
+    font-size: 9.5px;
+    line-height: 1.35;
+    opacity: 0.9;
+  }
+
+  /* BALANCE DISPLAY */
   .balance-card {
     background: var(--glass-bg);
     border: 1px solid var(--glass-border);
@@ -508,12 +456,7 @@
     gap: 10px;
   }
 
-  .balance-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-  }
-
+  .balance-header { display: flex; justify-content: space-between; align-items: center; }
   .balance-title {
     font-size: 12px;
     font-weight: 600;
@@ -521,7 +464,6 @@
     text-transform: uppercase;
     letter-spacing: 0.6px;
   }
-
   .issuer-pill {
     font-size: 11px;
     font-weight: 700;
@@ -530,33 +472,11 @@
     background: rgba(56, 189, 248, 0.16);
     color: var(--accent);
   }
+  .balance-amount { font-size: 30px; font-weight: 800; letter-spacing: -0.8px; line-height: 1.15; }
+  .balance-subnote { font-size: 12px; color: var(--text-muted); line-height: 1.4; }
 
-  .balance-amount {
-    font-size: 30px;
-    font-weight: 800;
-    letter-spacing: -0.8px;
-    line-height: 1.15;
-  }
-
-  .balance-subnote {
-    font-size: 12px;
-    color: var(--text-muted);
-    line-height: 1.4;
-    word-break: break-word;
-  }
-
-  .preview-section {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-
-  .section-label {
-    font-size: 11.5px;
-    font-weight: 600;
-    color: var(--text-muted);
-    padding-left: 2px;
-  }
+  .preview-section { display: flex; flex-direction: column; gap: 8px; }
+  .section-label { font-size: 11.5px; font-weight: 600; color: var(--text-muted); padding-left: 2px; }
 
   .issuer-chips {
     display: flex;
@@ -565,9 +485,7 @@
     padding-bottom: 4px;
     scrollbar-width: none;
   }
-  .issuer-chips::-webkit-scrollbar {
-    display: none;
-  }
+  .issuer-chips::-webkit-scrollbar { display: none; }
 
   .chip-btn {
     flex-shrink: 0;
@@ -581,18 +499,9 @@
     cursor: pointer;
     transition: all 0.2s ease;
   }
-  .chip-btn:active {
-    transform: scale(0.94);
-    background: var(--accent);
-    color: #fff;
-  }
+  .chip-btn:active { transform: scale(0.94); background: var(--accent); color: #fff; }
 
-  .history-list {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-
+  .history-list { display: flex; flex-direction: column; gap: 8px; }
   .history-item {
     background: var(--glass-bg);
     border: 1px solid var(--glass-border);
@@ -602,38 +511,17 @@
     justify-content: space-between;
     align-items: center;
   }
-
-  .hist-left {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-
-  .hist-name {
-    font-size: 13px;
-    font-weight: 700;
-  }
-
-  .hist-num {
-    font-size: 11px;
-    color: var(--text-muted);
-    font-family: monospace;
-  }
-
-  .hist-bal {
-    font-size: 13.5px;
-    font-weight: 700;
-    color: var(--success);
-  }
+  .hist-left { display: flex; flex-direction: column; gap: 2px; }
+  .hist-name { font-size: 13px; font-weight: 700; }
+  .hist-num { font-size: 11px; color: var(--text-muted); font-family: monospace; }
+  .hist-bal { font-size: 13.5px; font-weight: 700; color: var(--success); }
 
   @keyframes cardPopIn {
     0% { transform: scale(0.9) rotateX(12deg); opacity: 0.6; }
     60% { transform: scale(1.03) rotateX(-3deg); opacity: 1; }
     100% { transform: scale(1) rotateX(0deg); opacity: 1; }
   }
-  .card-pop {
-    animation: cardPopIn 0.55s cubic-bezier(0.22, 1, 0.36, 1);
-  }
+  .card-pop { animation: cardPopIn 0.55s cubic-bezier(0.22, 1, 0.36, 1); }
 </style>
 </head>
 <body>
@@ -687,16 +575,14 @@
 
   <div class="card-stage" id="cardStage">
     <div class="card-3d-wrapper" id="cardWrapper">
-      <div class="card-face theme-standby" id="cardFront">
-        <div class="card-pattern"></div>
+      <!-- FRONT OF CARD -->
+      <div class="card-face" id="cardFront">
+        <div class="card-artwork-layer" id="cardArtworkFront"></div>
         <div class="card-glare" id="cardGlare"></div>
 
         <div class="card-top">
-          <div class="issuer-badge">
-            <span class="issuer-name" id="cardIssuerName">SIAP PINDAI KARTU</span>
-            <span class="issuer-bank" id="cardBankName">e-Money • Flazz • TapCash • Brizzi • JakCard • KMT</span>
-          </div>
-          <svg class="nfc-waves" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+          <div class="card-logo-slot" id="cardLogoSlot"></div>
+          <svg class="nfc-waves" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round">
             <path d="M8.5 14.5a3.5 3.5 0 0 1 0-5" />
             <path d="M11.5 17a7 7 0 0 1 0-10" />
             <path d="M14.5 19.5a10.5 10.5 0 0 1 0-15" />
@@ -712,20 +598,25 @@
           <div class="card-number-display" id="cardNumberDisplay">•••• •••• •••• ••••</div>
           <div class="card-meta-row">
             <span id="cardUidShort">UID: MENUNGGU TAP</span>
-            <span>CONTACTLESS</span>
+            <span id="cardIssuerFooter">KARTU UANG ELEKTRONIK</span>
           </div>
         </div>
       </div>
 
-      <div class="card-face card-back theme-standby" id="cardBack">
+      <!-- BACK OF CARD -->
+      <div class="card-face card-back" id="cardBack">
+        <div class="card-artwork-layer" id="cardArtworkBack"></div>
         <div class="mag-stripe"></div>
         <div class="back-content">
-          <div class="uid-box">
-            <span>CHIP UID</span>
-            <span id="backUidFull">--:--:--:--</span>
+          <div class="sig-row">
+            <div class="sig-strip">
+              <span>UID CHIP</span>
+              <span id="backUidFull">--:--:--:--</span>
+            </div>
+            <div class="holo-badge">NFC</div>
           </div>
-          <p style="opacity:0.85; line-height:1.4;">
-            Deteksi otomatis multi-penerbit Indonesia. Geser jari di atas kartu untuk memutar sudut 3D.
+          <p class="back-legal" id="backCardLegal">
+            Kartu ini adalah alat pembayaran elektronik sah. Simpan kartu dengan baik dan tempelkan ke sensor NFC untuk memeriksa saldo.
           </p>
         </div>
       </div>
@@ -739,12 +630,12 @@
     </div>
     <div class="balance-amount" id="balanceAmount">Rp —</div>
     <div class="balance-subnote" id="balanceSubnote">
-      Tempelkan kartu untuk mendeteksi jenis kartu, nomor, dan saldo otomatis.
+      Tempelkan kartu untuk mendeteksi desain kartu, nomor, dan saldo otomatis.
     </div>
   </div>
 
   <div class="preview-section">
-    <span class="section-label">Uji Tampilan 3D, SFX & Suara Saldo:</span>
+    <span class="section-label">Uji Desain Kartu 3D, SFX & Suara Saldo:</span>
     <div class="issuer-chips">
       <button class="chip-btn" onclick="simulateCard('emoney')">e-Money</button>
       <button class="chip-btn" onclick="simulateCard('flazz')">BCA Flazz</button>
@@ -762,6 +653,206 @@
 </div>
 
 <script>
+  const CARD_DESIGNS = {
+    standby: {
+      aura: '#38bdf8',
+      footer: 'KARTU UANG ELEKTRONIK',
+      backBg: 'linear-gradient(135deg, #0f172a, #1e293b)',
+      backInfo: 'Tempelkan kartu uang elektronik di bagian belakang ponsel untuk menampilkan desain kartu asli dan membaca saldo.',
+      logoHtml: `
+        <div>
+          <div style="font-size:18px;font-weight:800;letter-spacing:0.3px;">SIAP PINDAI KARTU</div>
+          <div style="font-size:10px;opacity:0.85;">e-Money • Flazz • TapCash • Brizzi • JakCard • KMT</div>
+        </div>`,
+      frontSvg: `
+        <svg viewBox="0 0 400 252" preserveAspectRatio="none">
+          <defs>
+            <linearGradient id="gStandby" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#0f172a"/>
+              <stop offset="55%" stop-color="#1e3a8a"/>
+              <stop offset="100%" stop-color="#0284c7"/>
+            </linearGradient>
+          </defs>
+          <rect width="400" height="252" fill="url(#gStandby)"/>
+          <circle cx="330" cy="40" r="130" fill="#38bdf8" opacity="0.18"/>
+          <path d="M-20 210 Q130 140 260 200 T430 165 L430 260 L-20 260 Z" fill="#ffffff" opacity="0.07"/>
+        </svg>`
+    },
+    emoney: {
+      aura: '#f59e0b',
+      footer: 'BANK MANDIRI • e-MONEY',
+      backBg: 'linear-gradient(135deg, #002952, #003d79)',
+      backInfo: 'Mandiri e-Money adalah uang elektronik resmi PT Bank Mandiri (Persero) Tbk. Dapat digunakan di tol, KRL, TransJakarta, dan merchant retail. Call Center: 14000.',
+      logoHtml: `
+        <div style="display:flex;align-items:center;gap:10px;">
+          <div style="background:#ffb81c;color:#002952;font-weight:900;font-size:12px;padding:4px 9px;border-radius:6px;letter-spacing:0.4px;">mandiri</div>
+          <div style="font-size:21px;font-weight:900;font-style:italic;letter-spacing:-0.5px;text-shadow:0 2px 6px rgba(0,0,0,0.4);">e-money</div>
+        </div>`,
+      frontSvg: `
+        <svg viewBox="0 0 400 252" preserveAspectRatio="none">
+          <defs>
+            <linearGradient id="gMandiri" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#002347"/>
+              <stop offset="55%" stop-color="#004488"/>
+              <stop offset="100%" stop-color="#0066b3"/>
+            </linearGradient>
+            <linearGradient id="gGoldWave" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stop-color="#f59e0b"/>
+              <stop offset="50%" stop-color="#fde047"/>
+              <stop offset="100%" stop-color="#d97706"/>
+            </linearGradient>
+          </defs>
+          <rect width="400" height="252" fill="url(#gMandiri)"/>
+          <path d="M-20 175 C95 105, 220 215, 420 95 L420 135 C235 245, 95 140, -20 205 Z" fill="url(#gGoldWave)" opacity="0.92"/>
+          <path d="M-20 198 C110 140, 240 230, 420 140 L420 260 L-20 260 Z" fill="#001a35" opacity="0.65"/>
+          <circle cx="340" cy="55" r="95" fill="#38bdf8" opacity="0.14"/>
+        </svg>`
+    },
+    flazz: {
+      aura: '#00a8e8',
+      footer: 'BANK CENTRAL ASIA • FLAZZ',
+      backBg: 'linear-gradient(135deg, #00337c, #005baa)',
+      backInfo: 'Kartu Flazz diterbitkan oleh PT Bank Central Asia Tbk. Gunakan untuk pembayaran tol, parkir, transportasi umum, dan merchant berlogo Flazz. Halo BCA: 1500888.',
+      logoHtml: `
+        <div style="display:flex;align-items:center;gap:10px;">
+          <div style="background:#ffffff;color:#005baa;font-weight:900;font-size:13px;padding:3px 8px;border-radius:6px;letter-spacing:0.6px;">BCA</div>
+          <div style="font-size:23px;font-weight:900;font-style:italic;letter-spacing:-0.6px;color:#ffffff;text-shadow:0 2px 8px rgba(0,40,120,0.6);">Flazz</div>
+        </div>`,
+      frontSvg: `
+        <svg viewBox="0 0 400 252" preserveAspectRatio="none">
+          <defs>
+            <linearGradient id="gFlazz" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#002d72"/>
+              <stop offset="50%" stop-color="#005baa"/>
+              <stop offset="100%" stop-color="#00a8e8"/>
+            </linearGradient>
+          </defs>
+          <rect width="400" height="252" fill="url(#gFlazz)"/>
+          <path d="M160 -10 C210 95, 310 120, 420 65 L420 185 C280 215, 175 140, 95 260 L20 260 C115 115, 195 95, 120 -10 Z" fill="#38bdf8" opacity="0.32"/>
+          <path d="M230 -10 C275 80, 345 100, 420 55 L420 120 C335 150, 255 110, 195 -10 Z" fill="#ec4899" opacity="0.35"/>
+          <circle cx="350" cy="210" r="110" fill="#0284c7" opacity="0.4"/>
+        </svg>`
+    },
+    tapcash: {
+      aura: '#f15a22',
+      footer: 'BANK NEGARA INDONESIA • TAPCASH',
+      backBg: 'linear-gradient(135deg, #004d56, #006677)',
+      backInfo: 'BNI TapCash diterbitkan oleh PT Bank Negara Indonesia (Persero) Tbk. Dapat diisi ulang melalui BNI Mobile Banking, ATM BNI, dan gerai retail. BNI Call: 1500046.',
+      logoHtml: `
+        <div style="display:flex;align-items:center;gap:10px;">
+          <div style="background:#f15a22;color:#ffffff;font-weight:900;font-size:13px;padding:3px 8px;border-radius:6px;letter-spacing:0.5px;">BNI</div>
+          <div style="font-size:21px;font-weight:900;letter-spacing:-0.4px;text-shadow:0 2px 6px rgba(0,0,0,0.4);">TapCash</div>
+        </div>`,
+      frontSvg: `
+        <svg viewBox="0 0 400 252" preserveAspectRatio="none">
+          <defs>
+            <linearGradient id="gTapCash" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#00444d"/>
+              <stop offset="58%" stop-color="#007380"/>
+              <stop offset="100%" stop-color="#00969e"/>
+            </linearGradient>
+          </defs>
+          <rect width="400" height="252" fill="url(#gTapCash)"/>
+          <path d="M240 -10 L420 -10 L420 260 L150 260 C215 165, 255 95, 240 -10 Z" fill="#f15a22" opacity="0.88"/>
+          <path d="M265 -10 L420 -10 L420 260 L205 260 C255 175, 285 95, 265 -10 Z" fill="#fb923c" opacity="0.45"/>
+          <circle cx="80" cy="210" r="90" fill="#14b8a6" opacity="0.22"/>
+        </svg>`
+    },
+    brizzi: {
+      aura: '#f37021',
+      footer: 'BANK RAKYAT INDONESIA • BRIZZI',
+      backBg: 'linear-gradient(135deg, #002c5f, #00529c)',
+      backInfo: 'BRIZZI adalah uang elektronik milik PT Bank Rakyat Indonesia (Persero) Tbk. Isi ulang mudah lewat BRImo dan ATM BRI di seluruh Indonesia. Contact BRI: 1500017.',
+      logoHtml: `
+        <div style="display:flex;align-items:center;gap:10px;">
+          <div style="background:#ffffff;color:#00529c;font-weight:900;font-size:13px;padding:3px 8px;border-radius:6px;letter-spacing:0.5px;">BRI</div>
+          <div style="font-size:22px;font-weight:900;letter-spacing:0.6px;text-shadow:0 2px 6px rgba(0,0,0,0.4);">BRIZZI</div>
+        </div>`,
+      frontSvg: `
+        <svg viewBox="0 0 400 252" preserveAspectRatio="none">
+          <defs>
+            <linearGradient id="gBrizzi" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#002b5c"/>
+              <stop offset="55%" stop-color="#00529c"/>
+              <stop offset="100%" stop-color="#0284c7"/>
+            </linearGradient>
+          </defs>
+          <rect width="400" height="252" fill="url(#gBrizzi)"/>
+          <path d="M-20 215 Q160 110 420 155 L420 260 L-20 260 Z" fill="#f37021" opacity="0.9"/>
+          <path d="M60 252 Q210 145 420 185 L420 260 Z" fill="#fb923c" opacity="0.55"/>
+          <circle cx="330" cy="50" r="85" fill="#38bdf8" opacity="0.22"/>
+        </svg>`
+    },
+    jakcard: {
+      aura: '#ef4444',
+      footer: 'BANK DKI JAKARTA • JAKCARD',
+      backBg: 'linear-gradient(135deg, #7f1d1d, #b91c1c)',
+      backInfo: 'JakCard diterbitkan oleh PT Bank DKI. Berlaku untuk TransJakarta, MRT Jakarta, LRT Jakarta, Mikrotrans JakLingko, dan kawasan wisata DKI Jakarta. Call Center: 1500-351.',
+      logoHtml: `
+        <div style="display:flex;align-items:center;gap:10px;">
+          <div style="background:#ffffff;color:#dc2626;font-weight:900;font-size:12px;padding:3px 8px;border-radius:6px;letter-spacing:0.3px;">Bank DKI</div>
+          <div style="font-size:22px;font-weight:900;letter-spacing:-0.4px;text-shadow:0 2px 8px rgba(127,29,29,0.7);">JakCard</div>
+        </div>`,
+      frontSvg: `
+        <svg viewBox="0 0 400 252" preserveAspectRatio="none">
+          <defs>
+            <linearGradient id="gJakCard" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#991b1b"/>
+              <stop offset="48%" stop-color="#ea580c"/>
+              <stop offset="100%" stop-color="#f59e0b"/>
+            </linearGradient>
+          </defs>
+          <rect width="400" height="252" fill="url(#gJakCard)"/>
+          <!-- Siluet Monas & Skyline Jakarta -->
+          <g fill="#7f1d1d" opacity="0.34">
+            <rect x="260" y="135" width="22" height="120" rx="2"/>
+            <rect x="288" y="110" width="26" height="145" rx="2"/>
+            <rect x="355" y="125" width="28" height="130" rx="2"/>
+            <!-- Tugu Monas -->
+            <polygon points="331,36 335,50 327,50"/>
+            <rect x="328" y="50" width="6" height="105"/>
+            <polygon points="316,155 346,155 341,168 321,168"/>
+            <polygon points="310,195 352,195 358,255 304,255"/>
+          </g>
+          <path d="M-20 185 C110 135, 250 225, 420 155 L420 260 L-20 260 Z" fill="#7f1d1d" opacity="0.45"/>
+        </svg>`
+    },
+    kmt: {
+      aura: '#ea580c',
+      footer: 'KAI COMMUTER • KARTU MULTI TRIP',
+      backBg: 'linear-gradient(135deg, #18181b, #7f1d1d)',
+      backInfo: 'Kartu Multi Trip (KMT) diterbitkan oleh PT Kereta Commuter Indonesia (KAI Commuter) berbasis teknologi FeliCa untuk perjalanan KRL Commuter Line & parkir stasiun. CC: 121.',
+      logoHtml: `
+        <div style="display:flex;align-items:center;gap:10px;">
+          <div style="background:#ea580c;color:#ffffff;font-weight:900;font-size:12px;padding:3px 8px;border-radius:6px;letter-spacing:0.5px;">KAI</div>
+          <div>
+            <div style="font-size:20px;font-weight:900;line-height:1;letter-spacing:0.5px;">KMT</div>
+            <div style="font-size:8.5px;font-weight:700;opacity:0.9;letter-spacing:0.6px;">KARTU MULTI TRIP</div>
+          </div>
+        </div>`,
+      frontSvg: `
+        <svg viewBox="0 0 400 252" preserveAspectRatio="none">
+          <defs>
+            <linearGradient id="gKmt" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#18181b"/>
+              <stop offset="52%" stop-color="#991b1b"/>
+              <stop offset="100%" stop-color="#ea580c"/>
+            </linearGradient>
+          </defs>
+          <rect width="400" height="252" fill="url(#gKmt)"/>
+          <!-- Siluet KRL Commuter Line -->
+          <g fill="#ffffff" opacity="0.14">
+            <path d="M185 110 L365 110 C382 110 392 122 395 142 L400 175 L185 175 Z"/>
+            <rect x="205" y="122" width="38" height="22" rx="4" fill="#18181b"/>
+            <rect x="252" y="122" width="38" height="22" rx="4" fill="#18181b"/>
+            <rect x="299" y="122" width="38" height="22" rx="4" fill="#18181b"/>
+            <polygon points="346,122 376,122 383,144 346,144" fill="#18181b"/>
+          </g>
+          <path d="M-20 190 L420 165 L420 260 L-20 260 Z" fill="#09090b" opacity="0.55"/>
+        </svg>`
+    }
+  };
+
   let sfxEnabled = localStorage.getItem('kue_sfx') !== 'false';
   let voiceReaderEnabled = localStorage.getItem('kue_voice_reader') !== 'false';
   let isLightMode = localStorage.getItem('kue_light') === 'true';
@@ -785,9 +876,20 @@
     window.AndroidNFC.setVoiceReaderEnabled(voiceReaderEnabled);
   }
 
+  applyCardVisualTheme('standby');
   updateReaderVisualState();
   updateSfxVisualState();
   renderHistory();
+
+  function applyCardVisualTheme(issuerKey) {
+    const design = CARD_DESIGNS[issuerKey] || CARD_DESIGNS.standby;
+    document.getElementById('orb1').style.background = design.aura;
+    document.getElementById('cardLogoSlot').innerHTML = design.logoHtml;
+    document.getElementById('cardArtworkFront').innerHTML = design.frontSvg;
+    document.getElementById('cardIssuerFooter').textContent = design.footer;
+    document.getElementById('cardBack').style.background = design.backBg;
+    document.getElementById('backCardLegal').textContent = design.backInfo;
+  }
 
   let audioCtx = null;
   function getAudioCtx() {
@@ -795,9 +897,7 @@
       const AudioContext = window.AudioContext || window.webkitAudioContext;
       if (AudioContext) audioCtx = new AudioContext();
     }
-    if (audioCtx && audioCtx.state === 'suspended') {
-      audioCtx.resume();
-    }
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
     return audioCtx;
   }
 
@@ -961,15 +1061,6 @@
     cardGlare.style.transform = `translate(${(x - 0.5) * 45}%, ${(y - 0.5) * 45}%)`;
   }
 
-  const ISSUER_AURAS = {
-    emoney: '#2563eb',
-    flazz: '#00a8e8',
-    tapcash: '#f15a22',
-    brizzi: '#f37021',
-    jakcard: '#dc2626',
-    kmt: '#ea580c'
-  };
-
   function formatRupiah(num) {
     return 'Rp ' + Number(num).toLocaleString('id-ID');
   }
@@ -992,12 +1083,7 @@
     playCardSuccessSfx();
 
     const issuer = data.issuerKey || 'jakcard';
-    const themeClass = 'theme-' + issuer;
-
-    const front = document.getElementById('cardFront');
-    const back = document.getElementById('cardBack');
-    front.className = 'card-face ' + themeClass;
-    back.className = 'card-face card-back ' + themeClass;
+    applyCardVisualTheme(issuer);
 
     isFlipped = false;
     cardWrapper.style.transform = 'rotateY(0deg)';
@@ -1005,12 +1091,11 @@
     void cardWrapper.offsetWidth;
     cardWrapper.classList.add('card-pop');
 
-    document.getElementById('orb1').style.background = ISSUER_AURAS[issuer] || '#38bdf8';
-
-    document.getElementById('cardIssuerName').textContent = data.cardName || 'Kartu Terdeteksi';
-    document.getElementById('cardBankName').textContent = data.bankName || 'Uang Elektronik';
     document.getElementById('cardTechTag').textContent = data.techList || 'ISO-14443';
-    document.getElementById('cardNumberDisplay').textContent = data.cardNumber || '•••• •••• •••• ••••';
+    const displayNum = (data.cardNumber && data.cardNumber.trim().length > 0)
+      ? data.cardNumber
+      : ('UID: ' + (data.uid || '-'));
+    document.getElementById('cardNumberDisplay').textContent = displayNum;
     document.getElementById('cardUidShort').textContent = 'UID: ' + (data.uid || '-');
     document.getElementById('backUidFull').textContent = data.uid || '-';
 
@@ -1025,7 +1110,7 @@
 
     if (typeof data.balance === 'number' && data.balance >= 0) {
       animateBalance(data.balance);
-      subEl.textContent = 'Saldo & nomor kartu berhasil dibaca langsung dari chip.';
+      subEl.textContent = 'Saldo & identitas kartu berhasil dibaca akurat dari chip.';
       historyBalText = formatRupiah(data.balance);
       speechSentence = `${data.cardName}. Saldo ${Number(data.balance).toLocaleString('id-ID')} rupiah.`;
     } else if (data.balanceEncrypted) {
@@ -1043,7 +1128,7 @@
 
     scanHistory.unshift({
       cardName: data.cardName,
-      cardNumber: data.cardNumber,
+      cardNumber: displayNum,
       balanceText: historyBalText,
       time: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
     });
@@ -1122,12 +1207,12 @@
         statusNote: 'Simulasi BRI Brizzi'
       },
       jakcard: {
-        uid: '04:91:C3:44:12:8E:80',
+        uid: '5F:2E:A8:01',
         issuerKey: 'jakcard',
         cardName: 'JakCard Bank DKI',
         bankName: 'Bank DKI Jakarta',
         cardNumber: '9902 4402 1903 7721',
-        balance: 45500,
+        balance: 120000,
         balanceEncrypted: false,
         lockLabel: '',
         techList: 'IsoDep • NfcA',
