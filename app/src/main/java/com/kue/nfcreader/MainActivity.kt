@@ -349,7 +349,6 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
     private fun discoverFastAppletAids(isoDep: IsoDep): List<String> {
         val found = LinkedHashSet<String>()
 
-        // PPSE & PSE
         for (cmd in listOf("00A404000E325041592E5359532E444446303100", "00A404000E315041592E5359532E444446303100")) {
             val res = transceiveIso(isoDep, cmd)
             if (isIsoSuccess(res) && res.size > 4) {
@@ -365,7 +364,6 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
             }
         }
 
-        // Next-occurrence enumeration khusus prefix lokal Indonesia (cepat <30ms)
         for (pref in listOf("A000000602", "A000444B49", "D360", "A000000614", "D156", "A000000003")) {
             val lc = "%02X".format(pref.length / 2)
             var res = transceiveIso(isoDep, "00A40400$lc$pref")
@@ -424,7 +422,6 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
             }
         }
 
-        // 1. Perintah Saldo Resmi (805C, 00B3, 9F79, 9032)
         for (cmd in listOf("805C000204", "805C000104", "805C000004")) {
             val res = transceiveIso(isoDep, cmd)
             if (isIsoSuccess(res) && res.size >= 6) {
@@ -453,7 +450,6 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
             }
         }
 
-        // 2. Binary SFI inti (1..10 & 21..22 untuk nomor kartu) - super cepat
         for (sfi in listOf(1, 2, 3, 4, 5, 6, 7, 8, 21, 22)) {
             val p1 = "%02X".format(0x80 or sfi)
             val res = transceiveIso(isoDep, "00B0${p1}0000")
@@ -476,7 +472,6 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
             }
         }
 
-        // 3. Single-Record Purse SFI 1..8
         for (sfi in 1..8) {
             val p2 = "%02X".format((sfi shl 3) or 4)
             val rec1 = transceiveIso(isoDep, "00B201${p2}00")
@@ -516,7 +511,7 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
         var cardNumber = ""
         var balance: Long = -1L
         var balanceEncrypted = false
-        var lockLabel = "Terenkripsi Bank"
+        var lockLabel = "Saldo Terkunci (SAM DKI)"
         var statusNote = "Chip NFC terdeteksi"
 
         if (MifareClassic.get(tag) != null) {
@@ -680,7 +675,7 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
 
             if (balance < 0) {
                 balanceEncrypted = true
-                lockLabel = if (issuerKey == "flazz") "Terenkripsi SAM BCA" else "Terenkripsi SAM DKI"
+                lockLabel = if (issuerKey == "flazz") "Saldo Terkunci (SAM BCA)" else "Saldo Terkunci (SAM DKI)"
                 statusNote = "$cardName terdeteksi. Saldo dikunci enkripsi SAM penerbit."
             }
         } else if (nfcF != null) {
@@ -731,7 +726,7 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
             cardName = "JakCard Bank DKI"
             bankName = "Bank DKI Jakarta"
             balanceEncrypted = true
-            lockLabel = "Terenkripsi SAM DKI"
+            lockLabel = "Saldo Terkunci (SAM DKI)"
             statusNote = "JakCard Bank DKI terdeteksi. Sektor saldo dikunci SAM penerbit."
         }
 
