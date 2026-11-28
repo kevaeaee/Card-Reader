@@ -472,7 +472,7 @@
     background: rgba(56, 189, 248, 0.16);
     color: var(--accent);
   }
-  .balance-amount { font-size: 30px; font-weight: 800; letter-spacing: -0.8px; line-height: 1.15; }
+  .balance-amount { font-size: 26px; font-weight: 800; letter-spacing: -0.6px; line-height: 1.2; }
   .balance-subnote { font-size: 12px; color: var(--text-muted); line-height: 1.4; }
 
   .preview-section { display: flex; flex-direction: column; gap: 8px; }
@@ -1110,14 +1110,14 @@
 
     if (typeof data.balance === 'number' && data.balance >= 0) {
       animateBalance(data.balance);
-      subEl.textContent = 'Saldo & identitas kartu berhasil dibaca akurat dari chip.';
+      subEl.textContent = 'Saldo & identitas kartu berhasil dibaca dari chip.';
       historyBalText = formatRupiah(data.balance);
       speechSentence = `${data.cardName}. Saldo ${Number(data.balance).toLocaleString('id-ID')} rupiah.`;
     } else if (data.balanceEncrypted) {
-      balEl.textContent = data.lockLabel || 'Terenkripsi SAM';
-      subEl.textContent = data.statusNote || 'Saldo kartu dikunci enkripsi internal bank.';
-      historyBalText = 'Terenkripsi';
-      speechSentence = `${data.cardName} terdeteksi. ${data.lockLabel || 'Saldo terenkripsi'}.`;
+      balEl.textContent = data.lockLabel || 'Saldo Terkunci (SAM)';
+      subEl.textContent = data.statusNote || 'Chip terbaca, tetapi saldo dikunci enkripsi SAM penerbit.';
+      historyBalText = 'Terkunci SAM';
+      speechSentence = `${data.cardName} terdeteksi. Saldo terkunci enkripsi penerbit.`;
     } else {
       balEl.textContent = 'Chip Terbaca';
       subEl.textContent = data.statusNote || 'Identitas kartu terdeteksi.';
