@@ -26,6 +26,12 @@ import androidx.core.view.WindowInsetsControllerCompat
 import org.json.JSONObject
 import java.util.Locale
 
+private data class PurseCandidate(
+    val amount: Long,
+    val source: String,
+    val score: Int
+)
+
 class MainActivity : AppCompatActivity() {
 
     private lateinit var rootContainer: FrameLayout
@@ -182,30 +188,73 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun extractPanFromHex(hex: String): String {
-        val panRegex = Regex("(9901|9902|9903|9904|9888|5198|6032|7546|0148|5050|6274)\\d{12}")
-        val match = panRegex.find(hex)
-        return match?.value?.chunked(4)?.joinToString(" ") ?: ""
+    private fun selectAidSmart(isoDep: IsoDep, aidHex: String): ByteArray {
+        val lc = "%02X".format(aidHex.length / 2)
+        val cmds = listOf(
+            "00A40400$lc${aidHex}00",
+            "00A40400$lc$aidHex",
+            "00A4040C$lc$aidHex"
+        )
+        for (c in cmds) {
+            val res = transceiveIso(isoDep, c)
+            if (isIsoSuccess(res)) return res
+        }
+        return byteArrayOf()
+    }
+
+    private fun isValidLuhn(digits: String): Boolean {
+        if (digits.length != 16 || !digits.all { it.isDigit() }) return false
+        var sum = 0
+        var alt = false
+        for (i in digits.length - 1 downTo 0) {
+            var n = digits[i] - '0'
+            if (alt) {
+                n *= 2
+                if (n > 9) n -= 9
+            }
+            sum += n
+            alt = !alt
+        }
+        return sum % 10 == 0
+    }
+
+    private fun extractPanFromDigitSource(source: String): String {
+        val knownBinRegex = Regex("(99\\d{14}|6032\\d{12}|5198\\d{12}|5379\\d{12}|7546\\d{12}|0148\\d{12}|5050\\d{12}|6274\\d{12})")
+        for (m in knownBinRegex.findAll(source)) {
+            val v = m.value
+            if (v.startsWith("99") || isValidLuhn(v)) {
+                return v.chunked(4).joinToString(" ")
+            }
+        }
+        val genericRegex = Regex("[4569]\\d{15}")
+        for (m in genericRegex.findAll(source)) {
+            val v = m.value
+            if (isValidLuhn(v)) {
+                return v.chunked(4).joinToString(" ")
+            }
+        }
+        return ""
     }
 
     private fun extractPanFromBytes(data: ByteArray): String {
         if (data.isEmpty()) return ""
-        // 1. Cek format Packed BCD
-        val hex = bytesToHex(data)
-        val bcdMatch = extractPanFromHex(hex)
-        if (bcdMatch.isNotEmpty()) return bcdMatch
 
-        // 2. Cek format ASCII string (beberapa kartu menyimpan PAN sebagai karakter ASCII '0'..'9')
-        val asciiDigits = buildString {
+        // 1. Packed BCD
+        val hex = bytesToHex(data)
+        val bcdPan = extractPanFromDigitSource(hex)
+        if (bcdPan.isNotEmpty()) return bcdPan
+
+        // 2. ASCII characters
+        val ascii = buildString {
             for (b in data) {
                 val c = b.toInt() and 0xFF
                 if (c in 0x30..0x39) append(c.toChar()) else append(' ')
             }
         }
-        val asciiMatch = extractPanFromHex(asciiDigits)
-        if (asciiMatch.isNotEmpty()) return asciiMatch
+        val asciiPan = extractPanFromDigitSource(ascii)
+        if (asciiPan.isNotEmpty()) return asciiPan
 
-        // 3. Cek EMV Tag 5A (Application PAN) atau Tag 57 (Track 2)
+        // 3. EMV Tag 5A (PAN) / Tag 57 (Track 2)
         for (i in 0 until data.size - 9) {
             val tag = data[i].toInt() and 0xFF
             val len = data[i + 1].toInt() and 0xFF
@@ -215,22 +264,6 @@ class MainActivity : AppCompatActivity() {
                 if (digitsOnly.length >= 16) {
                     return digitsOnly.take(16).chunked(4).joinToString(" ")
                 }
-            }
-        }
-        return ""
-    }
-
-    private fun scanCardNumberFromIso(isoDep: IsoDep): String {
-        // Baca SFI 21 (0x95), SFI 22 (0x96), SFI 1..5, dan Record 1..3 untuk menemukan PAN 16-digit
-        val readCmds = listOf(
-            "00B0950000", "00B0960000", "00B0810000", "00B0820000",
-            "00B2010C3F", "00B2010C00", "00B2010400", "00B2011400", "00B2020C00", "00B2011C00"
-        )
-        for (cmd in readCmds) {
-            val res = transceiveIso(isoDep, cmd)
-            if (isIsoSuccess(res) && res.size >= 10) {
-                val pan = extractPanFromBytes(res.copyOfRange(0, res.size - 2))
-                if (pan.isNotEmpty()) return pan
             }
         }
         return ""
@@ -267,6 +300,7 @@ class MainActivity : AppCompatActivity() {
     private fun discoverAllAppletAids(isoDep: IsoDep): List<String> {
         val found = LinkedHashSet<String>()
 
+        // 1. PPSE & PSE + Record SFI Tag 88
         val dirCmds = listOf(
             "00A404000E325041592E5359532E444446303100",
             "00A404000E325041592E5359532E4444463031",
@@ -279,7 +313,7 @@ class MainActivity : AppCompatActivity() {
                 val sfi = extractTlvAids(res.copyOfRange(0, res.size - 2), found)
                 if (sfi in 1..30) {
                     val p2 = "%02X".format((sfi shl 3) or 4)
-                    for (rec in 1..6) {
+                    for (rec in 1..8) {
                         val recRes = transceiveIso(isoDep, "00B2%02X${p2}00".format(rec))
                         if (!isIsoSuccess(recRes)) break
                         if (recRes.size > 4) {
@@ -290,11 +324,12 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        // 2. EF.DIR (3F00 -> 2F00)
         if (isIsoSuccess(transceiveIso(isoDep, "00A40000023F00"))) {
             if (isIsoSuccess(transceiveIso(isoDep, "00A40000022F00")) ||
                 isIsoSuccess(transceiveIso(isoDep, "00A4020C022F00"))
             ) {
-                for (rec in 1..6) {
+                for (rec in 1..8) {
                     val recRes = transceiveIso(isoDep, "00B2%02X0400".format(rec))
                     if (!isIsoSuccess(recRes)) break
                     if (recRes.size > 4) {
@@ -304,18 +339,27 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        // 3. GlobalPlatform / JavaCard Registry Enumeration (P2=00 First + P2=02 Next Occurrence)
         val prefixes = listOf(
-            "D156", "A000444B49", "D360", "A000000614", "A000000003", "A000000333"
+            "", "A000000602", "A000444B49", "D360", "A000000614",
+            "D156", "A000000003", "A000000333", "444B49", "4A414B", "F0", "A0", "D3"
         )
         for (pref in prefixes) {
             val lc = "%02X".format(pref.length / 2)
-            var res = transceiveIso(isoDep, "00A40400$lc$pref")
+            var res = transceiveIso(isoDep, "00A40400$lc${pref}00")
+            if (!isIsoSuccess(res)) {
+                res = transceiveIso(isoDep, "00A40400$lc$pref")
+            }
             var guard = 0
-            while (isIsoSuccess(res) && guard < 10) {
+            while (isIsoSuccess(res) && guard < 15) {
                 if (res.size > 4) {
                     extractTlvAids(res.copyOfRange(0, res.size - 2), found)
                 }
-                res = transceiveIso(isoDep, "00A40402$lc$pref")
+                var nextRes = transceiveIso(isoDep, "00A40402$lc${pref}00")
+                if (!isIsoSuccess(nextRes)) {
+                    nextRes = transceiveIso(isoDep, "00A40402$lc$pref")
+                }
+                res = nextRes
                 guard++
             }
         }
@@ -332,45 +376,205 @@ class MainActivity : AppCompatActivity() {
         return if (rupiah in 0..20_000_000L) rupiah else -1L
     }
 
-    /**
-     * HANYA memanggil perintah saldo e-Purse resmi (tanpa menebak offset byte file umum).
-     */
-    private fun queryOfficialPurseBalance(isoDep: IsoDep): Long {
-        // 1. PBOC / ISO e-Purse GET BALANCE (80 5C) -> 4-byte Big-Endian
-        for (cmd in listOf("805C000204", "805C000104", "805C000200", "805C000100")) {
-            val res = transceiveIso(isoDep, cmd)
-            if (isIsoSuccess(res) && res.size >= 6) {
-                val rawBe = parseBigEndian(res, 0, 4)
-                // Jika unit PBOC masih dalam sen/fen (> 2 juta dan kelipatan 100), konversi ke Rupiah
-                if (rawBe > 2_000_000L && rawBe % 100L == 0L) {
-                    val rupiah = rawBe / 100L
-                    if (rupiah in 0..20_000_000L) return rupiah
-                }
-                if (rawBe in 0..20_000_000L) return rawBe
+    private fun isLimitConstant(v: Long): Boolean {
+        return v == 1_000_000L || v == 2_000_000L || v == 5_000_000L || v == 10_000_000L
+    }
+
+    private fun normalizePurseValue(raw: Long): Long {
+        if (raw < 0) return -1L
+        // Jika tersimpan dalam satuan sen (1/100 Rupiah), misal 12.000.000 sen = Rp 120.000
+        if (raw > 2_500_000L && raw % 100L == 0L) {
+            val rupiah = raw / 100L
+            if (rupiah in 1..20_000_000L && !isLimitConstant(rupiah)) return rupiah
+        }
+        if (raw in 0..2_500_000L && !isLimitConstant(raw)) return raw
+        return -1L
+    }
+
+    private fun collectAccurateCandidates(
+        isoDep: IsoDep,
+        candidates: MutableList<PurseCandidate>,
+        currentPan: String
+    ): String {
+        var foundPan = currentPan
+
+        fun addCandidate(amount: Long, source: String, baseScore: Int) {
+            if (amount !in 0..20_000_000L || isLimitConstant(amount)) return
+            // Bonus skor jika nominal kelipatan Rp 100 (saldo e-money Indonesia umumnya kelipatan 100/500)
+            val bonus = when {
+                amount > 0 && amount % 500L == 0L -> 25
+                amount > 0 && amount % 100L == 0L -> 15
+                amount == 0L -> -30
+                else -> 0
+            }
+            val finalScore = baseScore + bonus
+            if (candidates.none { it.amount == amount && it.source == source }) {
+                candidates.add(PurseCandidate(amount, source, finalScore))
             }
         }
 
-        // 2. ISO / Mandiri READ BALANCE (00 B3) -> 4-byte Little-Endian
-        for (cmd in listOf("00B300003F", "00B3000004", "00B3000000")) {
+        // 1. Perintah Resmi PBOC / ISO e-Purse GET BALANCE (80 5C / 00 5C)
+        for (cmd in listOf("805C000204", "805C000104", "805C000004", "805C010204", "805C000200")) {
             val res = transceiveIso(isoDep, cmd)
             if (isIsoSuccess(res) && res.size >= 6) {
-                val rawLe = parseLittleEndian(res, 0, 4)
-                if (rawLe in 0..20_000_000L) return rawLe
+                val be = normalizePurseValue(parseBigEndian(res, 0, 4))
+                val le = normalizePurseValue(parseLittleEndian(res, 0, 4))
+                if (be >= 0) addCandidate(be, "805C-BE", 200)
+                if (le >= 0) addCandidate(le, "805C-LE", 180)
             }
         }
 
-        // 3. EMV / NSICCS Offline Balance (GET DATA 9F79)
-        for (cmd in listOf("80CA9F7900", "80CA9F7909", "00CA9F7900")) {
+        // 2. Perintah Resmi Read Balance (00 B3)
+        for (cmd in listOf("00B300003F", "00B3000004", "00B3000000", "00B3010000")) {
+            val res = transceiveIso(isoDep, cmd)
+            if (isIsoSuccess(res) && res.size >= 6) {
+                val le = normalizePurseValue(parseLittleEndian(res, 0, 4))
+                val be = normalizePurseValue(parseBigEndian(res, 0, 4))
+                if (le >= 0) addCandidate(le, "00B3-LE", 200)
+                if (be >= 0) addCandidate(be, "00B3-BE", 180)
+            }
+        }
+
+        // 3. EMV / NSICCS Offline Balance (GET DATA 9F79 & 9F50)
+        for (cmd in listOf("80CA9F7900", "80CA9F7909", "00CA9F7900", "80CA9F5000")) {
             val res = transceiveIso(isoDep, cmd)
             if (isIsoSuccess(res) && res.size >= 8) {
                 val body = res.copyOfRange(0, res.size - 2)
                 val offset = if (body.size >= 9 && (body[0].toInt() and 0xFF) == 0x9F) 3 else 0
                 val bal = parseBcdAmount(body, offset)
-                if (bal >= 0) return bal
+                if (bal >= 0) addCandidate(bal, "9F79-BCD", 200)
             }
         }
 
-        return -1L
+        // 4. Purse Inquiry (90 32 / 80 32)
+        for (cmd in listOf("9032030000", "8032030000", "8032000000")) {
+            val res = transceiveIso(isoDep, cmd)
+            if ((isIsoSuccess(res) || isDesfireSuccess(res)) && res.size >= 6) {
+                if (res.size >= 18 && foundPan.isEmpty()) {
+                    val pan = extractPanFromBytes(res.copyOfRange(8, 16))
+                    if (pan.isNotEmpty()) foundPan = pan
+                }
+                val be = normalizePurseValue(parseBigEndian(res, 0, 4))
+                val le = normalizePurseValue(parseLittleEndian(res, 0, 4))
+                if (be >= 0) addCandidate(be, "32-BE", 170)
+                if (le >= 0) addCandidate(le, "32-LE", 170)
+            }
+        }
+
+        // 5. Transparent Binary Files (00 B0 (0x80|SFI) 00 00) untuk SFI 1..30
+        // File SFI 21 (0x15) & SFI 22 (0x16) dipakai untuk nomor kartu saja (skip limit)
+        for (sfi in 1..30) {
+            val p1 = "%02X".format(0x80 or sfi)
+            val res = transceiveIso(isoDep, "00B0${p1}0000")
+            if (isIsoSuccess(res) && res.size >= 6) {
+                val body = res.copyOfRange(0, res.size - 2)
+                if (foundPan.isEmpty()) {
+                    val pan = extractPanFromBytes(body)
+                    if (pan.isNotEmpty()) foundPan = pan
+                }
+                // Lewati SFI 21 & 22 (file info publik & batas maksimal saldo kartu)
+                if (sfi == 21 || sfi == 22) continue
+
+                if (body.size in 4..32) {
+                    for (off in 0..(body.size - 4)) {
+                        val be4 = normalizePurseValue(parseBigEndian(body, off, 4))
+                        val le4 = normalizePurseValue(parseLittleEndian(body, off, 4))
+                        val alignBonus = if (off == 0 || off == 4 || off == 8) 12 else 0
+                        if (be4 >= 0) addCandidate(be4, "B0-SFI$sfi@$off-BE", 110 + alignBonus)
+                        if (le4 >= 0) addCandidate(le4, "B0-SFI$sfi@$off-LE", 110 + alignBonus)
+                    }
+                    for (off in 0..(body.size - 3)) {
+                        val be3 = normalizePurseValue(parseBigEndian(body, off, 3))
+                        val le3 = normalizePurseValue(parseLittleEndian(body, off, 3))
+                        if (be3 > 0) addCandidate(be3, "B0-SFI$sfi@$off-3BE", 95)
+                        if (le3 > 0) addCandidate(le3, "B0-SFI$sfi@$off-3LE", 95)
+                    }
+                }
+            }
+        }
+
+        // 6. Single-Record Purse Files (00 B2 01 ((SFI<<3)|4) 00)
+        // HANYA memproses jika Record 2 TIDAK ADA (memisahkan file saldo dari log transaksi multi-record)
+        for (sfi in 1..30) {
+            val p2 = "%02X".format((sfi shl 3) or 4)
+            val rec1 = transceiveIso(isoDep, "00B201${p2}00")
+            if (!isIsoSuccess(rec1) || rec1.size < 6) continue
+
+            val body1 = rec1.copyOfRange(0, rec1.size - 2)
+            if (foundPan.isEmpty()) {
+                val pan = extractPanFromBytes(body1)
+                if (pan.isNotEmpty()) foundPan = pan
+            }
+
+            // Cek TLV 9F79 / 9F50 eksplisit di record 1
+            for (idx in 0 until body1.size - 8) {
+                val b0 = body1[idx].toInt() and 0xFF
+                val b1 = body1[idx + 1].toInt() and 0xFF
+                if (b0 == 0x9F && (b1 == 0x79 || b1 == 0x50) && (body1[idx + 2].toInt() and 0xFF) == 6) {
+                    val bal = parseBcdAmount(body1, idx + 3)
+                    if (bal >= 0) addCandidate(bal, "B2-TLV-SFI$sfi", 185)
+                }
+            }
+
+            // Cek apakah ada record 2; jika ada record 2, ini adalah log transaksi -> SKIP bacaan mentah
+            val rec2 = transceiveIso(isoDep, "00B202${p2}00")
+            if (isIsoSuccess(rec2)) continue
+
+            if (body1.size in 4..32) {
+                for (off in 0..(body1.size - 4)) {
+                    val be4 = normalizePurseValue(parseBigEndian(body1, off, 4))
+                    val le4 = normalizePurseValue(parseLittleEndian(body1, off, 4))
+                    val alignBonus = if (off == 0 || off == 4 || off == 8) 10 else 0
+                    if (be4 >= 0) addCandidate(be4, "B2-SFI$sfi@$off-BE", 105 + alignBonus)
+                    if (le4 >= 0) addCandidate(le4, "B2-SFI$sfi@$off-LE", 105 + alignBonus)
+                }
+                for (off in 0..(body1.size - 3)) {
+                    val be3 = normalizePurseValue(parseBigEndian(body1, off, 3))
+                    val le3 = normalizePurseValue(parseLittleEndian(body1, off, 3))
+                    if (be3 > 0) addCandidate(be3, "B2-SFI$sfi@$off-3BE", 90)
+                    if (le3 > 0) addCandidate(le3, "B2-SFI$sfi@$off-3LE", 90)
+                }
+            }
+        }
+
+        // 7. Explicit Purse EF IDs (0001..0005, 0011..0015, EF01..EF02)
+        for (ef in listOf("0001", "0002", "0003", "0004", "0005", "0011", "0012", "0013", "0014", "0015", "EF01", "EF02")) {
+            val selEf = transceiveIso(isoDep, "00A4000002$ef")
+            if (isIsoSuccess(selEf)) {
+                val readRes = transceiveIso(isoDep, "00B0000000")
+                if (isIsoSuccess(readRes) && readRes.size >= 6) {
+                    val body = readRes.copyOfRange(0, readRes.size - 2)
+                    if (foundPan.isEmpty()) {
+                        val pan = extractPanFromBytes(body)
+                        if (pan.isNotEmpty()) foundPan = pan
+                    }
+                    if (body.size in 4..32) {
+                        for (off in 0..(body.size - 4)) {
+                            val be4 = normalizePurseValue(parseBigEndian(body, off, 4))
+                            val le4 = normalizePurseValue(parseLittleEndian(body, off, 4))
+                            if (be4 >= 0) addCandidate(be4, "EF$ef@$off-BE", 115)
+                            if (le4 >= 0) addCandidate(le4, "EF$ef@$off-LE", 115)
+                        }
+                    }
+                }
+            }
+        }
+
+        return foundPan
+    }
+
+    private fun scanAppletWithAndWithoutGpo(
+        isoDep: IsoDep,
+        candidates: MutableList<PurseCandidate>,
+        currentPan: String
+    ): String {
+        var pan = collectAccurateCandidates(isoDep, candidates, currentPan)
+        val gpoRes = transceiveIso(isoDep, "80A8000002830000")
+        if (isIsoSuccess(gpoRes) && gpoRes.size > 4 && pan.isEmpty()) {
+            pan = extractPanFromBytes(gpoRes.copyOfRange(0, gpoRes.size - 2))
+        }
+        pan = collectAccurateCandidates(isoDep, candidates, pan)
+        return pan
     }
 
     private fun processCardTag(tag: Tag) {
@@ -380,8 +584,8 @@ class MainActivity : AppCompatActivity() {
         val shortTechLabel = cleanTechs.take(2).joinToString(" • ")
 
         var issuerKey = "jakcard"
-        var cardName = "Kartu Uang Elektronik"
-        var bankName = "Smartcard ISO-14443"
+        var cardName = "JakCard Bank DKI"
+        var bankName = "Bank DKI Jakarta"
         var cardNumber = ""
         var balance: Long = -1L
         var balanceEncrypted = false
@@ -408,28 +612,25 @@ class MainActivity : AppCompatActivity() {
         if (isoDep != null) {
             try {
                 isoDep.connect()
-                isoDep.timeout = 4500
+                isoDep.timeout = 5000
 
                 val histHex = isoDep.historicalBytes?.let { bytesToHex(it) } ?: ""
                 val hiLayerHex = isoDep.hiLayerResponse?.let { bytesToHex(it) } ?: ""
                 val atrCombined = histHex + hiLayerHex
 
-                val numFromAtr = extractPanFromHex(atrCombined)
-                if (numFromAtr.isNotEmpty()) cardNumber = numFromAtr
+                val panFromAtr = extractPanFromDigitSource(atrCombined)
+                if (panFromAtr.isNotEmpty()) cardNumber = panFromAtr
 
-                if (atrCombined.contains("9901") || atrCombined.contains("9902") ||
-                    atrCombined.contains("9903") || atrCombined.contains("00D1") || atrCombined.contains("444B49")
+                if (atrCombined.contains("424341") ||
+                    atrCombined.contains("466C617A7A", ignoreCase = true) ||
+                    atrCombined.contains("80318066B084")
                 ) {
-                    issuerKey = "jakcard"
-                    cardName = "JakCard Bank DKI"
-                    bankName = "Bank DKI Jakarta"
-                } else if (atrCombined.contains("424341") || atrCombined.contains("466C617A7A", ignoreCase = true) || atrCombined.contains("80318066B084")) {
                     issuerKey = "flazz"
                     cardName = "BCA Flazz"
                     bankName = "Bank Central Asia"
                 }
 
-                // A. MANDIRI e-MONEY
+                // A. MANDIRI e-MONEY (AID: 0000000000000001)
                 if (balance < 0) {
                     val resEmoney = transceiveIso(isoDep, "00A40400080000000000000001")
                     if (isIsoSuccess(resEmoney)) {
@@ -514,83 +715,76 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
 
-                // D. JAKCARD BANK DKI / PBOC / NSICCS / FLAZZ (Hanya Perintah Saldo Resmi)
+                // D. JAKCARD BANK DKI / NSICCS / PBOC / FLAZZ
                 if (balance < 0) {
-                    if (cardNumber.isEmpty()) cardNumber = scanCardNumberFromIso(isoDep)
-                    balance = queryOfficialPurseBalance(isoDep)
-                }
+                    val candidates = mutableListOf<PurseCandidate>()
+                    var scannedPan = cardNumber
 
-                if (balance < 0) {
+                    // 1. Scan sebelum SELECT
+                    scannedPan = collectAccurateCandidates(isoDep, candidates, scannedPan)
+
+                    // 2. Enumerasi seluruh Applet (termasuk Next Occurrence P2=02 & NSICCS A000000602)
                     val discoveredAids = discoverAllAppletAids(isoDep)
                     val knownAids = listOf(
-                        "A00000000386980701", "A00000000386980702",
-                        "D15600000101", "D156000001", "D15600000401", "D156000101",
+                        "A0000006021010", "A0000006022020", "A0000006020100", "A0000006020200",
+                        "A0000006020101", "A0000006020201", "A0000006020301",
                         "A000444B49100001", "A000444B49000001", "A000444B49010001",
+                        "A00000000386980701", "A00000000386980702",
                         "D3600000010000", "D3600000010001",
-                        "A0000006140401", "A0000006140402", "A0000006140101",
+                        "A0000006140401", "A0000006140101",
+                        "D15600000101", "D15600000401",
+                        "0000000000000002", "0000000000000003", "0000000000000004",
                         "A0000000180F0000018001", "A000000018434001000001"
                     )
 
                     val allAids = (discoveredAids + knownAids).distinct()
                     for (aid in allAids) {
-                        val lc = "%02X".format(aid.length / 2)
-                        var selRes = transceiveIso(isoDep, "00A40400$lc$aid")
-                        if (!isIsoSuccess(selRes)) {
-                            selRes = transceiveIso(isoDep, "00A4040C$lc$aid")
-                        }
+                        val selRes = selectAidSmart(isoDep, aid)
                         if (isIsoSuccess(selRes)) {
                             if (aid.startsWith("A000000018")) {
                                 issuerKey = "flazz"
                                 cardName = "BCA Flazz"
                                 bankName = "Bank Central Asia"
                             }
-                            if (cardNumber.isEmpty()) cardNumber = scanCardNumberFromIso(isoDep)
-                            var bal = queryOfficialPurseBalance(isoDep)
-                            if (bal < 0) {
-                                transceiveIso(isoDep, "80A8000002830000")
-                                if (cardNumber.isEmpty()) cardNumber = scanCardNumberFromIso(isoDep)
-                                bal = queryOfficialPurseBalance(isoDep)
+                            if (scannedPan.isEmpty() && selRes.size > 4) {
+                                scannedPan = extractPanFromBytes(selRes.copyOfRange(0, selRes.size - 2))
                             }
-                            if (bal >= 0) {
-                                balance = bal
-                                statusNote = "$cardName Terverifikasi"
-                                break
-                            }
+                            scannedPan = scanAppletWithAndWithoutGpo(isoDep, candidates, scannedPan)
                         }
                     }
-                }
 
-                if (balance < 0) {
+                    // 3. Scan MF (3F00) & DF Directories
                     val mfCmds = listOf("00A40000023F00", "00A4000C023F00")
                     for (mfCmd in mfCmds) {
                         if (isIsoSuccess(transceiveIso(isoDep, mfCmd))) {
-                            if (cardNumber.isEmpty()) cardNumber = scanCardNumberFromIso(isoDep)
-                            var bal = queryOfficialPurseBalance(isoDep)
-                            if (bal >= 0) {
-                                balance = bal
-                                statusNote = "$cardName Terverifikasi"
-                                break
-                            }
-                            for (df in listOf("1001", "3F01", "DF01", "2001", "1000", "D101", "00D1")) {
+                            scannedPan = scanAppletWithAndWithoutGpo(isoDep, candidates, scannedPan)
+                            for (df in listOf("1001", "3F01", "DF01", "2001", "1000", "0001", "D101", "00D1")) {
                                 transceiveIso(isoDep, mfCmd)
                                 if (isIsoSuccess(transceiveIso(isoDep, "00A4000002$df")) ||
                                     isIsoSuccess(transceiveIso(isoDep, "00A4000C02$df"))
                                 ) {
-                                    if (cardNumber.isEmpty()) cardNumber = scanCardNumberFromIso(isoDep)
-                                    bal = queryOfficialPurseBalance(isoDep)
-                                    if (bal >= 0) {
-                                        balance = bal
-                                        statusNote = "$cardName Terverifikasi"
-                                        break
-                                    }
+                                    scannedPan = scanAppletWithAndWithoutGpo(isoDep, candidates, scannedPan)
                                 }
                             }
                         }
-                        if (balance >= 0) break
+                    }
+
+                    if (scannedPan.isNotEmpty()) {
+                        cardNumber = scannedPan
+                    }
+
+                    if (candidates.isNotEmpty()) {
+                        val sorted = candidates.sortedWith(
+                            compareByDescending<PurseCandidate> { it.score }
+                                .thenBy { it.source }
+                        )
+                        val best = sorted.first()
+                        balance = best.amount
+                        statusNote = "$cardName Terverifikasi (${best.source})"
                     }
                 }
 
-                if (cardNumber.startsWith("9901") || cardNumber.startsWith("9902") || cardNumber.startsWith("9903")) {
+                if (cardNumber.startsWith("99")) {
                     issuerKey = "jakcard"
                     cardName = "JakCard Bank DKI"
                     bankName = "Bank DKI Jakarta"
@@ -606,8 +800,6 @@ class MainActivity : AppCompatActivity() {
                 balanceEncrypted = true
                 lockLabel = if (issuerKey == "flazz") "Terenkripsi SAM BCA" else "Terenkripsi SAM DKI"
                 statusNote = "$cardName terdeteksi. Saldo dikunci enkripsi SAM penerbit."
-            } else if (statusNote == "Chip NFC terdeteksi") {
-                statusNote = "$cardName Terverifikasi"
             }
         } else if (nfcF != null) {
             issuerKey = "kmt"
@@ -740,7 +932,6 @@ class MainActivity : AppCompatActivity() {
                                 val num = extractPanFromBytes(data)
                                 if (num.isNotEmpty()) foundCardNum = num
                             }
-                            // HANYA menerima MIFARE Value Block standar resmi (dengan bit invers & duplikat valid)
                             if (foundBalance < 0 && isValidMifareValueBlock(data)) {
                                 val value = parseLittleEndian(data, 0, 4)
                                 if (value in 0..20_000_000L) {
